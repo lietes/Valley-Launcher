@@ -1,0 +1,252 @@
+<UserControl x:Class="ValleyLauncher.App.Views.ModDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:ValleyLauncher.App.ViewModels"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+             Background="Transparent">
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="FileRow" DataType="{x:Type vm:NexusFileRowViewModel}">
+      <Grid Margin="0,0,0,4" MouseLeftButtonUp="OnFileRowClick" Cursor="Hand">
+        <Border x:Name="row" CornerRadius="7">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="Transparent" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+        </Border>
+        <Border CornerRadius="7" Background="{DynamicResource HoverBrush}" Opacity="0"
+                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}"
+                IsHitTestVisible="False" />
+        <Grid Margin="10,9">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="26" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <RadioButton Grid.Column="0" GroupName="NexusFileSelection" VerticalAlignment="Top"
+                       Margin="0,2,0,0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                       IsEnabled="{Binding IsSelectable}" />
+
+          <StackPanel Grid.Column="1" Margin="0,0,12,0">
+            <TextBlock Text="{Binding Name}" Style="{StaticResource Body}" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap">
+              <Run Text="{Binding VersionText, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding SizeText, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding DateText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="12"
+                       TextWrapping="Wrap" Margin="0,4,0,0"
+                       Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+
+          <Border Grid.Column="2" CornerRadius="5" Padding="8,2" VerticalAlignment="Top"
+                  Background="{DynamicResource AccentWeakBrush}">
+            <TextBlock Text="{Binding BadgeText}" FontSize="11"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </Border>
+        </Grid>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- 顶部：返回 + 打开 Nexus -->
+    <StackPanel Grid.Row="0">
+      <Border Padding="34,24,42,10">
+        <Grid>
+          <Button Content="← 返回结果" Style="{StaticResource SecondaryButton}" Height="32"
+                  HorizontalAlignment="Left" Padding="12,0" Command="{Binding BackCommand}" />
+          <Button Content="在 Nexus 打开" Style="{StaticResource SecondaryButton}" Height="32"
+                  HorizontalAlignment="Right" Padding="12,0" Command="{Binding OpenWebCommand}" />
+        </Grid>
+      </Border>
+
+      <Border Margin="34,0,42,10" CornerRadius="7" Padding="12,8"
+              behaviors:Motion.Reveal="True"
+              Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentWeakBrush}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding StatusIsSuccess}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource OkWeakBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel>
+          <TextBlock Text="{Binding StatusText}" FontSize="12.5" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding StatusIsSuccess}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <ProgressBar Height="5" Minimum="0" Maximum="100" behaviors:Motion.SmoothValue="{Binding JobProgress, Mode=OneWay}"
+                       IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"
+                       Margin="0,6,0,0" BorderThickness="0"
+                       Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}"
+                       Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisibility}}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <ScrollViewer x:Name="DetailScroll" Grid.Row="1" behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="34,4,42,18" MaxWidth="{DynamicResource PageMaxWidth}">
+
+        <!-- 封面 + 标题信息 -->
+        <Grid x:Name="HeroSection">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <Border Width="160" Height="160" CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}"
+                  BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" ClipToBounds="True">
+            <Grid>
+              <TextBlock Text="NEXUS" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         FontSize="15" Foreground="{DynamicResource TextTertiaryBrush}" />
+              <Image Source="{Binding Cover}" Stretch="UniformToFill" Opacity="0" behaviors:Motion.Lit="{Binding HasCover}"
+                     Visibility="{Binding HasCover, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+          </Border>
+
+          <StackPanel Grid.Column="1" Margin="20,2,0,0">
+            <TextBlock Text="{Binding Name}" Style="{StaticResource PageTitle}" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Secondary}" Margin="0,6,0,0">
+              <Run Text="作者 " /><Run Text="{Binding Author, Mode=OneWay}" />
+              <Run Text="  ·  " /><Run Text="{Binding VersionText, Mode=OneWay}" />
+              <Run Text="  ·  " /><Run Text="{Binding UpdatedText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Text="{Binding StatsText}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding CategoryText}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding TagsText}" Style="{StaticResource Muted}" Margin="0,4,0,0"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding HasTags, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Secondary}" Margin="0,10,0,0"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 前置需求 -->
+        <Border x:Name="ReqSection" Style="{StaticResource Card}" Margin="0,16,0,0" Padding="16,12">
+          <StackPanel>
+            <TextBlock Text="前置需求" Style="{StaticResource SectionTitle}" FontSize="15" />
+            <TextBlock Text="{Binding RequirementsText}" Style="{StaticResource Body}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            <TextBlock Text="{Binding RequirementsHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+
+        <!-- 说明 -->
+        <StackPanel x:Name="DescSection" Margin="0,18,0,0">
+          <TextBlock Text="模组说明" Style="{StaticResource SectionTitle}" FontSize="15" Margin="0,0,0,8" />
+          <Border Style="{StaticResource Card}" Padding="16,12" Height="280">
+            <views:BbCodeView Blocks="{Binding DescriptionBlocks}" />
+          </Border>
+        </StackPanel>
+
+        <!-- 文件 -->
+        <StackPanel x:Name="FilesSection" Margin="0,18,0,0">
+          <TextBlock Text="文件" Style="{StaticResource SectionTitle}" FontSize="15" />
+          <TextBlock Text="{Binding FilesEmptyText}" Style="{StaticResource Muted}" Margin="0,6,0,0"
+                     TextWrapping="Wrap" />
+
+          <TextBlock Text="主文件 / 更新" Style="{StaticResource Eyebrow}" Margin="0,12,0,4"
+                     Visibility="{Binding HasMainFiles, Converter={StaticResource BoolToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding MainFilesPreview}" ItemTemplate="{StaticResource FileRow}" />
+          <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Visibility="{Binding HasMoreMainFiles, Converter={StaticResource BoolToVisibility}}"><Run Text="{Binding MainFilesMoreText, Mode=OneWay}" /><Hyperlink Foreground="{DynamicResource AccentBrush}" Command="{Binding OpenFilesCommand}">在 Nexus 查看全部文件</Hyperlink></TextBlock>
+
+          <TextBlock Text="可选文件" Style="{StaticResource Eyebrow}" Margin="0,12,0,4"
+                     Visibility="{Binding HasOptionalFiles, Converter={StaticResource BoolToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding OptionalFilesPreview}" ItemTemplate="{StaticResource FileRow}" />
+          <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Visibility="{Binding HasMoreOptionalFiles, Converter={StaticResource BoolToVisibility}}"><Run Text="{Binding OptionalFilesMoreText, Mode=OneWay}" /><Hyperlink Foreground="{DynamicResource AccentBrush}" Command="{Binding OpenFilesCommand}">在 Nexus 查看全部文件</Hyperlink></TextBlock>
+
+          <TextBlock Text="历史版本" Style="{StaticResource Eyebrow}" Margin="0,12,0,4"
+                     Visibility="{Binding HasOldFiles, Converter={StaticResource BoolToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding OldFilesPreview}" ItemTemplate="{StaticResource FileRow}" />
+          <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                     Visibility="{Binding HasMoreOldFiles, Converter={StaticResource BoolToVisibility}}"><Run Text="{Binding OldFilesMoreText, Mode=OneWay}" /><Hyperlink Foreground="{DynamicResource AccentBrush}" Command="{Binding OpenFilesCommand}">在 Nexus 查看全部文件</Hyperlink></TextBlock>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 底部操作条 -->
+    <Border x:Name="FooterBar" Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+            Background="{DynamicResource SurfaceBrush}" Padding="34,10,42,12" MinHeight="64">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+          <WrapPanel Margin="0,0,0,3">
+            <TextBlock Text="{Binding LocalInstallationText}" FontSize="12.5" TextWrapping="Wrap">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasLocalInstallation}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding VersionComparisonText}" FontSize="12" Margin="12,0,0,0"
+                       VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasNewerSelectedVersion}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </WrapPanel>
+          <TextBlock Text="{Binding SelectedFileText}" Style="{StaticResource Secondary}" FontSize="12"
+                     TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedFileText}" />
+          <TextBlock Text="{Binding ActionHint}" Style="{StaticResource Muted}" FontSize="12"
+                     TextTrimming="CharacterEllipsis" ToolTip="{Binding ActionHint}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="查看下载队列" Style="{StaticResource SecondaryButton}" Height="34"
+                  Padding="14,0" Margin="0,0,10,0" Command="{Binding GoTasksCommand}" />
+          <Button Content="{Binding ActionText}" Style="{StaticResource PrimaryButton}" Height="34" MinWidth="96"
+                  Padding="18,0" Command="{Binding PrimaryActionCommand}"
+                  IsEnabled="{Binding ActionEnabled}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

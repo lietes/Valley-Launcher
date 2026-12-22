@@ -1,0 +1,155 @@
+<UserControl x:Class="ValleyLauncher.App.Views.DownloadQueueCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors">
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="DownloadRow">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="250" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,16,0">
+            <TextBlock Text="{Binding ModFileText}" Style="{StaticResource Body}" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0"
+                       Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}">
+              <Run Text="文件版本 " /><Run Text="{Binding VersionText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock Text="{Binding ErrorText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Foreground="{DynamicResource ErrBrush}"
+                       Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <Grid>
+              <TextBlock Text="{Binding StateText}" FontSize="11.5">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsDownloadComplete}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Muted}" FontSize="11.5"
+                         HorizontalAlignment="Right" />
+            </Grid>
+            <ProgressBar Height="6" Margin="0,4,0,0" Minimum="0" Maximum="100"
+                         behaviors:Motion.SmoothValue="{Binding ProgressPercent, Mode=OneWay}"
+                         Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}"
+                         Background="{DynamicResource LineBrush}"
+                         Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+            <TextBlock Text="{Binding SpeedText}" Style="{StaticResource Muted}" FontSize="11"
+                       Margin="0,3,0,0"
+                       Visibility="{Binding HasSpeed, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+
+          <WrapPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Button Content="取消" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="重试" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.RetryDownloadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="安装" Style="{StaticResource PrimaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.InstallDownloadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="打开文件" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.OpenDownloadedFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="打开位置" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.OpenDownloadLocationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="Nexus 网页" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Margin="0,0,5,0" Command="{Binding DataContext.OpenDownloadWebsiteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanOpenWebsite, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="移除" Style="{StaticResource SecondaryButton}" Height="26" Padding="9,0"
+                    Command="{Binding DataContext.RemoveDownloadCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <StackPanel Margin="0,20,0,0">
+    <Border Style="{StaticResource Card}">
+      <StackPanel>
+        <DockPanel LastChildFill="False">
+          <TextBlock DockPanel.Dock="Left" Text="下载队列" Style="{StaticResource SectionTitle}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="打开文件夹" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,0"
+                    Margin="0,0,6,0" Command="{Binding OpenDownloadFolderCommand}" />
+            <Button Content="刷新" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,0"
+                    Command="{Binding RefreshQueueCommand}" />
+          </StackPanel>
+        </DockPanel>
+
+        <TextBlock Text="{Binding QueueSummaryText}" Style="{StaticResource Muted}" Margin="0,6,0,0"
+                   Visibility="{Binding HasDownloads, Converter={StaticResource BoolToVisibility}}" />
+
+        <Border CornerRadius="7" Padding="10,7" Margin="0,10,0,0"
+                behaviors:Motion.Reveal="True"
+                Visibility="{Binding HasQueueMessage, Converter={StaticResource BoolToVisibility}}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource OkWeakBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding QueueMessageIsError}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <TextBlock Text="{Binding QueueMessage}" FontSize="12" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Downloads}" ItemTemplate="{StaticResource DownloadRow}" Margin="0,10,0,0"
+                      behaviors:Motion.Reveal="True"
+                      Visibility="{Binding HasDownloads, Converter={StaticResource BoolToVisibility}}" />
+
+        <Grid Margin="0,10,0,0"
+              behaviors:Motion.Reveal="True"
+              Visibility="{Binding IsQueueLoading, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel Style="{StaticResource LoadingIndicator}">
+            <Ellipse Style="{StaticResource Spinner}" />
+            <TextBlock Text="加载中" Style="{StaticResource LoadingText}" Margin="8,0,0,0" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Text="{Binding QueueEmptyText}" Style="{StaticResource Muted}" Margin="0,10,0,0"
+                   Visibility="{Binding IsQueueEmpty, Converter={StaticResource BoolToVisibility}}" />
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource Card}" Margin="0,12,0,0"
+            behaviors:Motion.Reveal="True"
+            Visibility="{Binding HasDownloadHistory, Converter={StaticResource BoolToVisibility}}">
+      <Expander Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14">
+        <Expander.Header>
+          <TextBlock Text="{Binding DownloadHistory.Count, StringFormat='下载历史 · {0}'}" />
+        </Expander.Header>
+        <StackPanel Margin="0,10,0,0">
+          <Button Content="清除历史" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,0"
+                  HorizontalAlignment="Right" Command="{Binding ClearHistoryCommand}" />
+          <ItemsControl ItemsSource="{Binding DownloadHistory}" ItemTemplate="{StaticResource DownloadRow}" />
+        </StackPanel>
+      </Expander>
+    </Border>
+  </StackPanel>
+</UserControl>

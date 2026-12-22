@@ -1,0 +1,18 @@
+<UserControl x:Class="ValleyLauncher.App.Views.ValleyArtwork"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False" Focusable="False">
+  <Viewbox Stretch="Uniform">
+    <Canvas Width="340" Height="250" ClipToBounds="True">
+      <Ellipse Canvas.Left="199" Canvas.Top="18" Width="62" Height="62" Fill="{DynamicResource AccentBrush}" Opacity="0.9" />
+      <Ellipse Canvas.Left="179" Canvas.Top="0" Width="102" Height="102" Stroke="{DynamicResource OnFrameLineBrush}" StrokeThickness="1" />
+      <Path Data="M0,160 L61,84 L95,119 L145,46 L216,136 L265,96 L340,160 L340,250 L0,250 Z" Fill="{DynamicResource FrameAltBrush}" />
+      <Path Data="M50,118 L61,104 L77,123 M126,77 L145,57 L167,84" Stroke="{DynamicResource OnFrameSecondaryBrush}" StrokeThickness="1.3" Opacity="0.5" />
+      <Path Data="M-20,194 C54,114 133,139 175,173 C214,207 266,119 360,154" Stroke="{DynamicResource OnFrameSecondaryBrush}" StrokeThickness="1.2" Opacity="0.65" />
+      <Path Data="M-20,207 C56,136 128,159 172,187 C227,221 272,142 360,174 M-20,221 C56,159 123,177 168,201 C228,236 282,164 360,196 M-20,236 C54,181 120,196 164,216 C226,249 286,188 360,217 M-20,252 C52,205 117,215 161,231 C224,264 290,212 360,240" Stroke="{DynamicResource OnFrameSecondaryBrush}" StrokeThickness="1" Opacity="0.4" />
+      <Path Data="M223,155 L242,135 L261,155 M229,153 L229,177 L255,177 L255,153 M239,177 L239,162 L246,162 L246,177" Stroke="{DynamicResource OnFrameBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" Opacity="0.8" />
+      <Path Data="M76,152 L76,119 M66,137 L76,122 L86,137 Z M64,146 L76,130 L88,146 Z" Stroke="{DynamicResource OnFrameSecondaryBrush}" Fill="{DynamicResource FrameBrush}" StrokeThickness="1.2" />
+      <Path Data="M290,124 L290,96 M282,113 L290,100 L298,113 Z M279,122 L290,107 L301,122 Z" Stroke="{DynamicResource OnFrameSecondaryBrush}" Fill="{DynamicResource FrameBrush}" StrokeThickness="1.2" />
+    </Canvas>
+  </Viewbox>
+</UserControl>

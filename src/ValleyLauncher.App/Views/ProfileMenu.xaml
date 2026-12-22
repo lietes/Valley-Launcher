@@ -1,0 +1,66 @@
+<Popup x:Class="ValleyLauncher.App.Views.ProfileMenu"
+       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+       AllowsTransparency="True" StaysOpen="True" PopupAnimation="None" Placement="Bottom"
+       VerticalOffset="-4" Focusable="False">
+  <Popup.Resources>
+    <Style x:Key="Option" TargetType="Button">
+      <Setter Property="MinHeight" Value="33" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="row" CornerRadius="6" Background="Transparent" />
+              <Border CornerRadius="6" Background="{DynamicResource HoverBrush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Border CornerRadius="6" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Grid Margin="{TemplateBinding Padding}">
+                <TextBlock x:Name="tick" Text="✓" Visibility="Hidden" VerticalAlignment="Center"
+                           Foreground="{DynamicResource AccentBrush}" />
+                <ContentPresenter Margin="18,0,0,0" VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="active">
+                <Setter TargetName="tick" Property="Visibility" Value="Visible" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="row" Property="Background" Value="{DynamicResource SurfaceAlt2Brush}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Popup.Resources>
+  <!-- 顶部留 10px 透明余量（配合 VerticalOffset=-4），让 -8px 滑入与 1px 回弹不被 Popup 边缘裁切。 -->
+  <Grid x:Name="MenuSurface" Margin="6,10,7,10" MinWidth="244" MaxWidth="338" UseLayoutRounding="True"
+        SnapsToDevicePixels="True" TextElement.FontFamily="{DynamicResource AppFontFamily}" TextElement.FontSize="13">
+    <Grid.RenderTransform>
+      <TranslateTransform x:Name="MenuShift" />
+    </Grid.RenderTransform>
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="10" IsHitTestVisible="False">
+      <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.17" Direction="270" Color="Black" /></Border.Effect>
+    </Border>
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineStrongBrush}"
+            BorderThickness="1" CornerRadius="10" Padding="4">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel x:Name="Options" KeyboardNavigation.DirectionalNavigation="Cycle"
+                    KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OnKey" />
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</Popup>

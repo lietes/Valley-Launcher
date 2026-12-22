@@ -1,0 +1,43 @@
+using ValleyLauncher.Core.Theming;
+
+namespace ValleyLauncher.Core.Models;
+
+/// <summary>应用设置。序列化为 %APPDATA%\ValleyLauncher\settings.json。</summary>
+public sealed class AppSettings
+{
+    // ── 路径 ────────────────────────────────────────────────
+    public string? GamePath { get; set; }
+    public string? ModsPath { get; set; }
+
+    // ── 外观（四个维度互相正交）────────────────────────────
+    public LayoutKind Layout { get; set; } = LayoutKind.Window;
+    public PaletteKind Palette { get; set; } = PaletteKind.Pine;
+    public AppearanceMode Theme { get; set; } = AppearanceMode.Light;
+    public BackgroundMode Background { get; set; } = BackgroundMode.Image;
+
+    /// <summary>
+    /// 经典侧边栏排版：「当前方案」选择器和「工作空间」标签放回左侧栏（默认关闭，
+    /// 关闭时方案选择器在「我的模组」标题右边）。只影响「山谷手册」布局。
+    /// </summary>
+    public bool ClassicSidebar { get; set; }
+
+    // ── 下载与协议（第二阶段）──────────────────────────────
+    /// <summary>下载文件保存目录；为空时使用用户下载目录下的 ValleyLauncher。</summary>
+    public string? DownloadDirectory { get; set; }
+
+    /// <summary>是否注册本程序为 nxm:// 链接的处理程序（默认开启，免费账号下载需要它）。</summary>
+    public bool NxmProtocolEnabled { get; set; } = true;
+
+    /// <summary>收到 nxm 授权后自动下载并安装到 Mods（默认开启）。</summary>
+    public bool NxmAutoInstall { get; set; } = true;
+
+    /// <summary>收到 nxm 时把启动器切回前台（默认开启）。</summary>
+    public bool NxmBringToFront { get; set; } = true;
+
+    /// <summary>启用 nxm 关联前用户原有的处理程序命令；用于关闭时恢复。</summary>
+    public string? NxmPreviousHandlerCommand { get; set; }
+
+    // 注意：Nexus API Key 永不保存在这里；它使用 DPAPI 加密存放在 credentials.dat。
+
+    public AppSettings Clone() => (AppSettings)MemberwiseClone();
+}

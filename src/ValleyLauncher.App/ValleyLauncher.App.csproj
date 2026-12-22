@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ValleyLauncher.Core\ValleyLauncher.Core.csproj" />
+    <ProjectReference Include="..\ValleyLauncher.Infrastructure\ValleyLauncher.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 背景图：设置里选「官网背景」时才铺，纯色模式下不加载。 -->
+    <Resource Include="Assets\bg-stardew.png" />
+    <!-- 星之果实：Content/Maps/springobjects.xnb 里的 16×16 原版图（object 434 = Stardrop），
+         由 tools/xnbdump 解包得到，见 docs/asset-notes.md。 -->
+    <Resource Include="Assets\stardrop.png" />
+    <Resource Include="Assets\valley.ico" />
+    <!-- 白鸡走路：Content/Animals/White Chicken.xnb 第 2 行（右向行走 4 帧）。 -->
+    <Resource Include="Assets\chicken-walk-0.png" />
+    <Resource Include="Assets\chicken-walk-1.png" />
+    <Resource Include="Assets\chicken-walk-2.png" />
+    <Resource Include="Assets\chicken-walk-3.png" />
+    <Resource Include="Assets\stardew-launch-normal.png" />
+    <Resource Include="Assets\stardew-launch-hover.png" />
+    <Resource Include="Assets\stardew-launch-secondary.png" />
+    <Resource Include="Assets\Fonts\*.otf" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- exe / 任务栏图标：由 Assets/stardrop.png（原版 434 星之果实）生成的 16~256 多尺寸 ico -->
+    <ApplicationIcon>Assets\valley.ico</ApplicationIcon>
+    <!-- PerMonitorV2 DPI 感知，见 app.manifest：不声明的话 125% 缩放下文字会糊 -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+</Project>

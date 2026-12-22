@@ -1,0 +1,18 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <!-- 度量令牌 · 窗格布局：外框留边、内容浮起成一张纸。键名必须与 Metrics.Page 完全一致。 -->
+  <GridLength x:Key="SidebarWidth">204</GridLength>
+  <Thickness x:Key="SidebarPadding">14,14,12,12</Thickness>
+  <Thickness x:Key="ShellContentMargin">26,14,26,18</Thickness>
+  <CornerRadius x:Key="ShellPanelRadius">12</CornerRadius>
+  <CornerRadius x:Key="ShellBackdropRadius">12</CornerRadius>
+  <sys:Double x:Key="ShellPanelMaxWidth">1680</sys:Double>
+  <DropShadowEffect x:Key="ShellShadow" BlurRadius="26" ShadowDepth="5" Direction="270" Opacity="0.22" Color="#06180F" />
+  <Thickness x:Key="PagePadding">34,26,34,30</Thickness>
+  <sys:Double x:Key="PageMaxWidth">1020</sys:Double>
+  <sys:Double x:Key="RowHeight">46</sys:Double>
+  <sys:Double x:Key="ControlHeight">36</sys:Double>
+  <sys:Double x:Key="TitleFontSize">25</sys:Double>
+  <sys:Double x:Key="BodyFontSize">14</sys:Double>
+</ResourceDictionary>

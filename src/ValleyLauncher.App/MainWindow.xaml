@@ -1,0 +1,209 @@
+<Window x:Class="ValleyLauncher.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+        xmlns:vm="clr-namespace:ValleyLauncher.App.ViewModels"
+        xmlns:views="clr-namespace:ValleyLauncher.App.Views"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Valley Launcher"
+        Icon="/ValleyLauncher.App;component/Assets/valley.ico"
+        Height="860" Width="1360" MinHeight="700" MinWidth="1040"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Background="{DynamicResource FrameBrush}"
+        FontFamily="{DynamicResource AppFontFamily}"
+        FontSize="{DynamicResource BodyFontSize}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+  <Window.Resources>
+    <!-- 无边框窗口的自绘按钮 -->
+    <Style x:Key="TitleBarButton" TargetType="Button">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource OnFrameSecondaryBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="bg" Background="{TemplateBinding Background}" CornerRadius="6" />
+              <Border CornerRadius="6" Background="{DynamicResource NavPillHoverBrush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource OnFrameBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- 页面 → 视图。加页面只加一条 DataTemplate，不用改外壳。 -->
+    <DataTemplate DataType="{x:Type vm:HomePageViewModel}">
+      <views:HomeView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DiscoverPageViewModel}">
+      <views:DiscoverView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ModsPageViewModel}">
+      <views:ModsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TasksPageViewModel}">
+      <views:TasksView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsPageViewModel}">
+      <views:SettingsView />
+    </DataTemplate>
+    <DataTemplate x:Key="JournalShellTemplate"><views:JournalShell /></DataTemplate>
+    <DataTemplate x:Key="LegacyShellTemplate">
+<Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="34" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- ── 自绘标题栏：整条可拖动（CaptionHeight），右侧三个按钮自己处理 ── -->
+    <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnTitleBarMouseDown">
+      <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
+        <Image Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
+               VerticalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+        <TextBlock Text="Valley Launcher"
+                   Margin="8,0,0,0"
+                   VerticalAlignment="Center"
+                   FontSize="12"
+                   Foreground="{DynamicResource OnFrameTertiaryBrush}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0"
+                  shell:WindowChrome.IsHitTestVisibleInChrome="True">
+        <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="OnMinimizeClick" ToolTip="最小化" />
+        <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="OnMaximizeClick" ToolTip="最大化" />
+        <Button Style="{StaticResource TitleBarButton}" Content="&#xE8BB;" Click="OnCloseClick" ToolTip="关闭" />
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="{DynamicResource SidebarWidth}" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+    <!-- ── 侧栏：底色就是外框色，不铺纸面 ────────────────── -->
+    <behaviors:NavigationPanel Grid.Column="0" Margin="{DynamicResource SidebarPadding}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- 当前方案 -->
+      <Button x:Name="PlanButtonElement" Grid.Row="0" Style="{DynamicResource PlanButton}" Click="OnPlanButtonClick">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource AccentWeakBrush}"
+                  VerticalAlignment="Center">
+            <TextBlock Text="◆" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AccentBrush}" />
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding ProfileLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProfileLabel}" Margin="9,0,5,0" VerticalAlignment="Center"
+                     FontSize="13.5" FontWeight="600" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{Binding PlanCount}" FontSize="12" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
+            <TextBlock x:Name="PlanChevron" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" Margin="8,0,0,0" FontSize="9"
+                       VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" behaviors:Motion.RotateTo="0"
+                       Foreground="{DynamicResource OnFrameSecondaryBrush}" />
+          </StackPanel>
+        </Grid>
+      </Button>
+
+      <!-- 主导航 -->
+      <ListBox Grid.Row="1" Margin="0,12,0,0" Style="{DynamicResource NavList}"
+               ItemsSource="{Binding PrimaryPages}" SelectedItem="{Binding PrimarySelection, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                         VerticalAlignment="Center" Width="20" />
+              <TextBlock Text="{Binding NavTitle}" FontSize="13.5" VerticalAlignment="Center" />
+              <Border Background="{DynamicResource AccentBrush}" CornerRadius="8" Height="16"
+                      MinWidth="16" Padding="4,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                      behaviors:Motion.Reveal="True"
+                      Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding BadgeCount}" FontSize="10" Foreground="{DynamicResource OnAccentBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- 底部：设置（单独一条 ListBox，选中外观与主导航一致） -->
+      <ListBox Grid.Row="3" Style="{DynamicResource NavList}"
+               ItemsSource="{Binding SettingsPages}" SelectedItem="{Binding SettingsSelection, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                         VerticalAlignment="Center" Width="20" />
+              <TextBlock Text="{Binding NavTitle}" FontSize="13.5" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+
+    </behaviors:NavigationPanel>
+
+    <!-- ── 内容：一张纸。窗格布局下浮起，纸页布局下贴边 ──── -->
+    <!-- 背景图只在「内容」这一块铺，侧栏保持实色（和预览版一致） -->
+    <Border Grid.Column="1" Background="{DynamicResource ContentBackdropBrush}"
+            CornerRadius="{DynamicResource ShellBackdropRadius}" ClipToBounds="True">
+      <Border
+              Background="{DynamicResource PaperBackdropBrush}"
+              Margin="{DynamicResource ShellContentMargin}"
+              CornerRadius="{DynamicResource ShellPanelRadius}"
+              >
+        <behaviors:PageDeck Page="{Binding CurrentPage}" />
+      </Border>
+      </Border>
+    </Grid>
+  </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="34"
+                        ResizeBorderThickness="6"
+                        GlassFrameThickness="0"
+                        CornerRadius="0"
+                        UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
+  <Border x:Name="ShellFrame" Background="{DynamicResource FrameBrush}">
+    <ContentControl Content="{Binding}">
+      <ContentControl.Style>
+        <Style TargetType="ContentControl">
+          <Setter Property="ContentTemplate" Value="{StaticResource LegacyShellTemplate}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsJournalLayout}" Value="True">
+              <Setter Property="ContentTemplate" Value="{StaticResource JournalShellTemplate}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ContentControl.Style>
+    </ContentControl>
+  </Border>
+</Window>

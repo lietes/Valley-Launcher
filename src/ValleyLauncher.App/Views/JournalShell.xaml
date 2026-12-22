@@ -1,0 +1,138 @@
+<UserControl x:Class="ValleyLauncher.App.Views.JournalShell"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+             xmlns:vm="clr-namespace:ValleyLauncher.App.ViewModels"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views"
+             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+             FontFamily="{DynamicResource AppFontFamily}">
+  <UserControl.Resources>
+    <DataTemplate DataType="{x:Type vm:HomePageViewModel}"><views:JournalHomeView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ModsPageViewModel}"><views:ModsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsPageViewModel}"><views:JournalSettingsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:TasksPageViewModel}"><views:JournalTasksView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DiscoverPageViewModel}"><views:JournalDiscoverView /></DataTemplate>
+    <DataTemplate x:Key="NavigationItem">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="16" Width="30" VerticalAlignment="Center" />
+        <TextBlock FontSize="16" VerticalAlignment="Center">
+          <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{Binding NavTitle}" />
+            <Style.Triggers><DataTrigger Binding="{Binding NavTitle}" Value="下载任务"><Setter Property="Text" Value="任务记录" /></DataTrigger></Style.Triggers>
+          </Style></TextBlock.Style>
+        </TextBlock>
+        <Border Background="{DynamicResource AccentBrush}" CornerRadius="8" Height="16"
+                MinWidth="16" Padding="4,0" Margin="8,0,0,0" VerticalAlignment="Center"
+                behaviors:Motion.Reveal="True"
+                Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="{Binding BadgeCount}" FontSize="10" Foreground="{DynamicResource OnAccentBrush}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+    <Style x:Key="CaptionButton" TargetType="Button">
+      <Setter Property="Width" Value="44" /><Setter Property="Height" Value="32" />
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" /><Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border x:Name="bd" Background="Transparent" CornerRadius="6" />
+          <Border CornerRadius="6" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+                  behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                  IsHitTestVisible="False" />
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </UserControl.Resources>
+  <Grid Background="{DynamicResource FrameBrush}">
+    <Grid.RowDefinitions><RowDefinition Height="34" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource SidebarWidth}" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+
+    <!-- 标题栏左：星之果实 + 品牌名 -->
+    <StackPanel Orientation="Horizontal" Margin="26,0,0,0" VerticalAlignment="Center">
+      <!-- Content/Maps/springobjects.xnb 的星之果实（object 434 = Stardrop），原版 16×16。 -->
+      <Image Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
+             VerticalAlignment="Center" IsHitTestVisible="False"
+             RenderOptions.BitmapScalingMode="NearestNeighbor" />
+      <TextBlock Text="VALLEY LAUNCHER" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,0"
+                 VerticalAlignment="Center" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
+    </StackPanel>
+    <Grid Grid.Column="1" Background="{DynamicResource SurfaceBrush}">
+      <TextBlock Text="STARDEW VALLEY" FontSize="10" Margin="36,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+        <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" Click="OnMinimize" ToolTip="最小化" />
+        <Button Content="&#xE922;" Style="{StaticResource CaptionButton}" Click="OnMaximize" ToolTip="最大化 / 还原" />
+        <Button Content="&#xE8BB;" Style="{StaticResource CaptionButton}" Click="OnClose" ToolTip="关闭" />
+      </StackPanel>
+    </Grid>
+
+    <behaviors:NavigationPanel Grid.Row="1" Margin="{DynamicResource SidebarPadding}">
+      <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+
+      <!-- 品牌区 + 主导航放在同一个 StackPanel 里：收起方案按钮时导航自然上移，不会留空洞 -->
+      <StackPanel Grid.Row="0">
+        <Grid Margin="8,10,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <!-- Content/Animals/White Chicken.xnb，右向行走 4 帧；点一下在原地走两步，不做整块平移。 -->
+          <Border x:Name="ChickenHost" Width="32" Height="32" Margin="4,0,0,0"
+                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Background="Transparent" Cursor="Hand" ToolTip="点一下，让小鸡走两步"
+                  MouseLeftButtonDown="OnChickenClick">
+            <Image x:Name="ChickenImage" Stretch="Fill"
+                   Source="/ValleyLauncher.App;component/Assets/chicken-walk-0.png"
+                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+          </Border>
+          <TextBlock Grid.Column="1" Text="山谷手册" FontSize="24" FontWeight="SemiBold"
+                     VerticalAlignment="Center" Foreground="{DynamicResource OnFrameBrush}" />
+        </Grid>
+
+        <!-- 当前方案：默认挪到「我的模组」标题右边，只有经典侧边栏模式才回到这里 -->
+        <Button Style="{StaticResource PlanButton}" Margin="0,28,0,0" Click="OnProfileClick"
+                AutomationProperties.Name="切换模组方案"
+                Visibility="{Binding IsClassicSidebar, Converter={StaticResource BoolToVisibility}}">
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="当前方案" FontSize="12" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
+              <TextBlock Text="{Binding ProfileLabel}" ToolTip="{Binding ProfileLabel}" FontSize="16" FontWeight="SemiBold"
+                         Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock x:Name="PlanChevron" Grid.Column="1" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                       VerticalAlignment="Center" Margin="8,0,0,0"
+                       RenderTransformOrigin="0.5,0.5" behaviors:Motion.RotateTo="0" />
+          </Grid>
+        </Button>
+
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <!-- 默认紧接品牌区；经典模式下接在方案按钮后面，间距与旧版一致 -->
+              <Setter Property="Margin" Value="0,20,0,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsClassicSidebar}" Value="True">
+                  <Setter Property="Margin" Value="0,28,0,0" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock Text="工作空间" FontSize="12" Margin="16,0,0,8"
+                     Foreground="{DynamicResource OnFrameTertiaryBrush}"
+                     Visibility="{Binding IsClassicSidebar, Converter={StaticResource BoolToVisibility}}" />
+          <ListBox ItemsSource="{Binding PrimaryPages}" SelectedItem="{Binding PrimarySelection,Mode=TwoWay}" Style="{StaticResource NavList}" ItemTemplate="{StaticResource NavigationItem}" />
+        </StackPanel>
+      </StackPanel>
+
+      <ListBox Grid.Row="1" Margin="0,18,0,0" ItemsSource="{Binding SettingsPages}" SelectedItem="{Binding SettingsSelection,Mode=TwoWay}" Style="{StaticResource NavList}" ItemTemplate="{StaticResource NavigationItem}" />
+      <StackPanel Grid.Row="2" Margin="16,22,10,0">
+        <Border Height="1" Background="{DynamicResource OnFrameLineBrush}" Margin="0,0,0,16" />
+        <TextBlock Text="{Binding SettingsPage.SmapiStatusText}" FontSize="11" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
+        <TextBlock Text="Valley Launcher  /  0.1" FontSize="10" Margin="0,5,0,0" Foreground="{DynamicResource OnFrameTertiaryBrush}" />
+      </StackPanel>
+    </behaviors:NavigationPanel>
+
+    <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource ContentBackdropBrush}">
+      <Border Background="{DynamicResource PaperBackdropBrush}">
+        <behaviors:PageDeck x:Name="PageHost" Page="{Binding CurrentPage}" />
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

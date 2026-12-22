@@ -1,0 +1,97 @@
+<UserControl x:Class="ValleyLauncher.App.Views.JournalSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views">
+  <UserControl.Resources>
+    <Style x:Key="SettingHint" TargetType="TextBlock" BasedOn="{StaticResource Secondary}"><Setter Property="FontSize" Value="12" /><Setter Property="Margin" Value="0,5,12,0" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style x:Key="SettingTitle" TargetType="TextBlock" BasedOn="{StaticResource Body}"><Setter Property="FontWeight" Value="Medium" /></Style>
+  </UserControl.Resources>
+  <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Border Margin="{DynamicResource PagePadding}" MaxWidth="{DynamicResource PageMaxWidth}">
+      <StackPanel>
+        <TextBlock Text="MAKE IT YOURS" Style="{StaticResource Eyebrow}" />
+        <TextBlock Text="设置" Style="{StaticResource PageTitle}" Margin="0,8,0,0" />
+        <TextBlock Text="游戏、外观和高级选项，都在这里。" Style="{StaticResource PageSubtitle}" />
+
+        <TextBlock Text="游戏与加载器" Style="{StaticResource SectionTitle}" Margin="0,28,0,12" />
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="游戏目录" Style="{StaticResource SettingTitle}" />
+            <TextBlock Text="{Binding GameStatusText}" Style="{StaticResource SettingHint}" />
+            <Grid Margin="0,14,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBox x:Name="GamePathBox" Text="{Binding GamePathText,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PathBox}" KeyDown="OnGamePathKeyDown" />
+              <Button Grid.Column="1" Content="应用" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding ApplyGamePathCommand}" />
+              <Button Grid.Column="2" Content="浏览" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding BrowseGameCommand}" />
+              <Button Grid.Column="3" Content="自动检测" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding AutoDetectGameCommand}" />
+            </Grid>
+            <Border Style="{StaticResource RowDivider}" Margin="0,22,0,18" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="检查更新" Style="{StaticResource SecondaryButton}" Command="{Binding CheckSmapiUpdateCommand}" />
+              <StackPanel VerticalAlignment="Center"><TextBlock Text="SMAPI" Style="{StaticResource SettingTitle}" /><TextBlock Text="{Binding SmapiStatusText}" Style="{StaticResource SettingHint}" /></StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+
+        <views:NexusSettingsView />
+
+        <TextBlock Text="外观与布局" Style="{StaticResource SectionTitle}" Margin="0,28,0,12" />
+        <Border Style="{StaticResource Card}">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <StackPanel Margin="0,3,0,24"><TextBlock Text="布局" Style="{StaticResource SettingTitle}" /><TextBlock Text="选择内容的组织方式" Style="{StaticResource SettingHint}" /></StackPanel>
+            <ListBox Grid.Column="1" Style="{StaticResource SegList}" VerticalAlignment="Top" SelectedIndex="{Binding LayoutIndex,Mode=TwoWay}"><sys:String>窗格</sys:String><sys:String>纸页</sys:String><sys:String>山谷手册</sys:String></ListBox>
+            <StackPanel Grid.Row="1" Margin="0,3,0,24"><TextBlock Text="配色" Style="{StaticResource SettingTitle}" /><TextBlock Text="与布局、浅深色独立" Style="{StaticResource SettingHint}" /></StackPanel>
+            <ListBox Grid.Row="1" Grid.Column="1" Style="{StaticResource SegList}" VerticalAlignment="Top" SelectedIndex="{Binding PaletteIndex,Mode=TwoWay}"><sys:String>松林</sys:String><sys:String>田野</sys:String><sys:String>默认</sys:String><sys:String>苔绿</sys:String></ListBox>
+            <StackPanel Grid.Row="2" Margin="0,3,0,24"><TextBlock Text="外观" Style="{StaticResource SettingTitle}" /><TextBlock Text="固定显示，或跟随系统" Style="{StaticResource SettingHint}" /></StackPanel>
+            <ListBox Grid.Row="2" Grid.Column="1" Style="{StaticResource SegList}" VerticalAlignment="Top" SelectedIndex="{Binding ThemeIndex,Mode=TwoWay}"><sys:String>浅色</sys:String><sys:String>深色</sys:String><sys:String>跟随系统</sys:String></ListBox>
+            <StackPanel Grid.Row="3" Margin="0,3,0,0"><TextBlock Text="背景图" Style="{StaticResource SettingTitle}" /><TextBlock Text="为工作台加一点风景" Style="{StaticResource SettingHint}" /></StackPanel>
+            <ListBox Grid.Row="3" Grid.Column="1" Style="{StaticResource SegList}" VerticalAlignment="Top" SelectedIndex="{Binding BackgroundIndex,Mode=TwoWay}"><sys:String>游戏背景</sys:String><sys:String>纯色</sys:String></ListBox>
+          </Grid>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Margin="0,24,0,0">
+          <Expander Header="高级选项" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="14" IsExpanded="False">
+            <StackPanel Margin="0,20,0,0">
+              <TextBlock Text="模组目录" Style="{StaticResource SettingTitle}" />
+              <Grid Margin="0,8,0,18"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBox Text="{Binding ModsPath,Mode=OneWay}" IsReadOnly="True" Style="{StaticResource PathBox}" /><Button Grid.Column="1" Content="打开" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding OpenModsFolderCommand}" /></Grid>
+              <TextBlock Text="备份与暂存" Style="{StaticResource SettingTitle}" />
+              <Grid Margin="0,8,0,18"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBox Text="{Binding BackupPath,Mode=OneWay}" IsReadOnly="True" Style="{StaticResource PathBox}" /><Button Grid.Column="1" Content="打开" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Command="{Binding OpenBackupFolderCommand}" /></Grid>
+              <DockPanel LastChildFill="False" Margin="0,0,0,18">
+                <StackPanel DockPanel.Dock="Left" MaxWidth="640">
+                  <TextBlock Text="经典侧边栏排版" Style="{StaticResource SettingTitle}" />
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="打开后「当前方案」和「工作空间」标签回到左边栏，恢复旧版的侧边栏排版；此时「我的模组」标题右边不再重复显示方案。" />
+                </StackPanel>
+                <CheckBox Style="{StaticResource Switch}" DockPanel.Dock="Right" VerticalAlignment="Top"
+                          IsChecked="{Binding ClassicSidebar, Mode=TwoWay}" />
+              </DockPanel>
+              <Border Style="{StaticResource RowDivider}" Margin="0,0,0,16" />
+              <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" MaxWidth="640">
+                  <TextBlock Text="接管 nxm:// 链接" Style="{StaticResource SettingTitle}" />
+                  <TextBlock Style="{StaticResource SettingHint}"
+                             Text="开启后，在 Nexus 网页点「Mod Manager 下载」会交给本程序。会先备份当前处理程序，随时可以恢复。" />
+                  <TextBlock Text="{Binding NxmStatusText}" Style="{StaticResource SettingHint}" Margin="0,6,0,0" />
+                  <TextBlock Text="{Binding NxmHintText}" Style="{StaticResource SettingHint}" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                  <Button Content="刷新状态" Style="{StaticResource SecondaryButton}" Height="26" Padding="10,0"
+                          Margin="0,0,10,0" Command="{Binding RefreshNxmStatusCommand}" />
+                  <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding NxmProtocolEnabled, Mode=TwoWay}"
+                            VerticalAlignment="Center" />
+                </StackPanel>
+              </DockPanel>
+              <Border Style="{StaticResource RowDivider}" Margin="0,16,0,16" />
+              <StackPanel Orientation="Horizontal"><Button Content="应用日志" Style="{StaticResource SecondaryButton}" Command="{Binding OpenAppLogCommand}" /><Button Content="SMAPI 日志" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Command="{Binding OpenSmapiLogCommand}" /></StackPanel>
+            </StackPanel>
+          </Expander>
+        </Border>
+        <Border Margin="0,14,0,0" Padding="16,12" CornerRadius="10" Background="{DynamicResource SurfaceAlt2Brush}" Visibility="{Binding HasLogMessage,Converter={StaticResource BoolToVisibility}}"><TextBlock Text="{Binding LogMessage}" Style="{StaticResource Secondary}" TextWrapping="Wrap" /></Border>
+      </StackPanel>
+    </Border>
+  </ScrollViewer>
+</UserControl>

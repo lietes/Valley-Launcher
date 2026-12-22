@@ -1,0 +1,12 @@
+# Build outputs
+bin/
+obj/
+ValleyLauncher/
+_gen/
+tools/
+
+# IDE and local settings
+.vs/
+.idea/
+*.user
+*.suo
