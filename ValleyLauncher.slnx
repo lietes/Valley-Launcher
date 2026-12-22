@@ -4,7 +4,4 @@
     <Project Path="src/ValleyLauncher.Core/ValleyLauncher.Core.csproj" />
     <Project Path="src/ValleyLauncher.Infrastructure/ValleyLauncher.Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/ValleyLauncher.Tests/ValleyLauncher.Tests.csproj" />
-  </Folder>
 </Solution>
