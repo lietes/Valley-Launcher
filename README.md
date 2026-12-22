@@ -7,12 +7,13 @@
 
 ## 下载与运行
 
-目前只支持 Windows 系统，Mac 不一定会做（主要是我没买）。
+目前只支持Windows系统  
+Mac不一定会做 (主要我没买
 
-你可以在下面两个文件中二选一进行下载，两个版本的功能完全一样，区别主要在于是否已经内置了运行所需的 .NET 环境。
+你可以在两个文件中二选一进行下载 都是一样的 区别主要在于是否内置了依赖框架 
 
-如果要下载 `ValleyLauncher-0.1.0-win-x64-without-runtime.zip`，它体积较小，但你可能需要先安装 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)。
+如果要下载ValleyLauncher-0.1.0-win-x64-without-runtime.zip  但你可能需要先安装[.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0)  
 
-当然，你也可以直接下载 `ValleyLauncher-0.1.0-win-x64-with-runtime.zip`。这个文件已经内置了 .NET 运行环境，无需提前安装，解压即可运行。如果不太懂如何安装 .NET 运行时，推荐优先选择这个版本。
+当然 你也可以直接下载ValleyLauncher-0.1.0-win-x64-with-runtime.zip 该文件已经内置.NET框架 无需提前安装 解压即可运行 如果不太懂得如何安装.NET运行时 推荐优先选择该方式
 
 请前往 [Releases](https://github.com/lietes/Valley-Launcher/releases/latest) 下载。不确定选哪个的话，建议下载自带运行时版。
