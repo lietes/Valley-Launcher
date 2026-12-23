@@ -18,3 +18,15 @@ Mac不一定会做 (主要我没买
 如果不太懂得如何安装.NET运行时 推荐优先选择该方式
 
 请在 [Releases](https://github.com/lietes/Valley-Launcher/releases/latest) 选择文件进行下载 不确定选哪个的话 建议下载自带.NET框架的版本
+
+## 截图
+
+*界面预览（示例数据）*
+
+| 主页 | 发现模组 |
+| :---: | :---: |
+| [![主页](docs/screenshots/home.png)](docs/screenshots/home.png) | [![发现模组](docs/screenshots/discover.png)](docs/screenshots/discover.png) |
+
+| 模组详情 | 我的模组 |
+| :---: | :---: |
+| [![模组详情](docs/screenshots/detail.png)](docs/screenshots/detail.png) | [![我的模组](docs/screenshots/mods.png)](docs/screenshots/mods.png) |
