@@ -25,8 +25,8 @@ Mac不一定会做 (主要我没买
 
 | 主页 | 发现模组 |
 | :---: | :---: |
-| [![主页](docs/screenshots/home.png)](docs/screenshots/home.png) | [![发现模组](docs/screenshots/discover.png)](docs/screenshots/discover.png) |
+| [![主页](docs/screenshots/home.png?v=7e96738)](docs/screenshots/home.png) | [![发现模组](docs/screenshots/discover.png?v=7e96738)](docs/screenshots/discover.png) |
 
 | 模组详情 | 我的模组 |
 | :---: | :---: |
-| [![模组详情](docs/screenshots/detail.png)](docs/screenshots/detail.png) | [![我的模组](docs/screenshots/mods.png)](docs/screenshots/mods.png) |
+| [![模组详情](docs/screenshots/detail.png?v=7e96738)](docs/screenshots/detail.png) | [![我的模组](docs/screenshots/mods.png?v=7e96738)](docs/screenshots/mods.png) |
