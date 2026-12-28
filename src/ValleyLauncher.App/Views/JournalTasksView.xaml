@@ -17,8 +17,13 @@
   <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Border Margin="{DynamicResource PagePadding}" MaxWidth="{DynamicResource PageMaxWidth}">
       <StackPanel>
-        <TextBlock Text="ACTIVITY LOG" Style="{StaticResource Eyebrow}" />
-        <DockPanel Margin="0,8,0,0"><Button DockPanel.Dock="Right" Content="刷新记录" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" /><TextBlock Text="任务记录" Style="{StaticResource PageTitle}" /></DockPanel>
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}"
+                  Width="30" Height="30" FontSize="14" behaviors:Motion.SpinOnClick="True"
+                  ToolTip="刷新记录" AutomationProperties.Name="刷新记录"
+                  Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+          <TextBlock Text="任务记录" Style="{StaticResource PageTitle}" />
+        </DockPanel>
         <TextBlock Text="回看模组安装和游戏启动的记录。" Style="{StaticResource PageSubtitle}" />
         <views:DownloadQueueCard />
         <Border Style="{StaticResource Card}" Margin="0,28,0,0">

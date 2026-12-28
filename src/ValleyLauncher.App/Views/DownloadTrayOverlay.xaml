@@ -1,0 +1,567 @@
+<UserControl x:Class="ValleyLauncher.App.Views.DownloadTrayOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True"
+             FontFamily="{DynamicResource AppFontFamily}">
+
+  <UserControl.Resources>
+    <!-- 贴边半隐藏拉手按钮（宽 42、高 38，左圆右平；平时右移 26px 仅露出 16px 极简耳标，悬停滑出全貌） -->
+    <Style x:Key="EdgePeekTrayButton" TargetType="Button">
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="bd" CornerRadius="19,0,0,19"
+                      Background="{DynamicResource SurfaceAltBrush}"
+                      BorderBrush="{DynamicResource LineStrongBrush}"
+                      BorderThickness="1,1,0,1" />
+              <Border Margin="1,1,0,1" CornerRadius="18,0,0,18" Background="{DynamicResource HoverBrush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Border CornerRadius="19,0,0,19" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <!-- 左侧露出区的小竖条引导 + 主体下载图标 -->
+              <Grid>
+                <Border Width="3" Height="12" CornerRadius="1.5"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,0,0"
+                        Background="{DynamicResource LineStrongBrush}" IsHitTestVisible="False" />
+                <TextBlock x:Name="glyph" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                           Foreground="{TemplateBinding Foreground}"
+                           Margin="10,0,0,0"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding ToneKind}" Value="pending">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ErrBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsPopoverOpen}" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              </DataTrigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 展开胶囊主体按钮 -->
+    <Style x:Key="ExpandedPillButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+              <Border x:Name="bd" CornerRadius="12"
+                      Background="{DynamicResource SurfaceAltBrush}"
+                      BorderBrush="{DynamicResource LineStrongBrush}"
+                      BorderThickness="1" />
+              <Border Margin="1" CornerRadius="11" Background="{DynamicResource HoverBrush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Border CornerRadius="12" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <ContentPresenter />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding ToneKind}" Value="active">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding ToneKind}" Value="done">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding ToneKind}" Value="pending">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ErrBrush}" />
+              </DataTrigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 胶囊右侧小 × 收起按钮 -->
+    <Style x:Key="PillDismissButton" TargetType="Button">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="9" />
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent"
+                  behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+              <Border CornerRadius="11" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Border CornerRadius="11" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 紧凑浮窗内的单行下载项模板（适配 376px 轻量小窗，无双重卡片冗余边距） -->
+    <DataTemplate x:Key="CompactDownloadRow">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding ModFileText}" ToolTip="{Binding ModFileText}"
+                       FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="11" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsDownloadComplete}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+
+          <!-- 进度条与速率（下载中） -->
+          <StackPanel Margin="0,4,0,0"
+                      Visibility="{Binding IsDownloading, Converter={StaticResource BoolToVisibility}}">
+            <ProgressBar Height="4" Minimum="0" Maximum="100"
+                         behaviors:Motion.SmoothValue="{Binding ProgressPercent, Mode=OneWay}"
+                         Background="{DynamicResource LineBrush}"
+                         Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+            <DockPanel LastChildFill="False" Margin="0,3,0,0">
+              <TextBlock DockPanel.Dock="Left" Text="{Binding ProgressText}" Style="{StaticResource Muted}" FontSize="10.5" />
+              <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" Style="{StaticResource Muted}" FontSize="10.5"
+                         Visibility="{Binding HasSpeed, Converter={StaticResource BoolToVisibility}}" />
+            </DockPanel>
+          </StackPanel>
+
+          <!-- 副文：版本 / 体积（非下载中） -->
+          <DockPanel LastChildFill="False" Margin="0,2,0,0"
+                     Visibility="{Binding IsDownloading, Converter={StaticResource InverseBoolToVisibility}}">
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Muted}" FontSize="11"
+                       Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}">
+              <Run Text="版本 " /><Run Text="{Binding VersionText, Mode=OneWay}" />
+            </TextBlock>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Style="{StaticResource Muted}" FontSize="11" />
+          </DockPanel>
+
+          <!-- 错误信息 -->
+          <TextBlock Text="{Binding ErrorText}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
+                     Foreground="{DynamicResource ErrBrush}"
+                     Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+
+          <!-- 紧凑操作按钮 -->
+          <WrapPanel Margin="0,6,0,0">
+            <Button Content="安装" Style="{StaticResource PrimaryButton}" Height="23" Padding="9,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.InstallDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="取消" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="重试" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.RetryDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="打开文件" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.OpenDownloadedFileCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="位置" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.OpenDownloadLocationCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="Nexus" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Margin="0,0,5,0"
+                    Command="{Binding DataContext.TasksPage.OpenDownloadWebsiteCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanOpenWebsite, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="移除" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
+                    Command="{Binding DataContext.TasksPage.RemoveDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
+                    CommandParameter="{Binding}"
+                    Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <!-- 根容器 Background={x:Null} 确保空白区域完全穿透，不拦截下层页面点击 -->
+  <Grid Background="{x:Null}"
+        Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
+
+    <!-- 仅在浮层展开时启用透明点外收起遮罩 -->
+    <Border Background="Transparent"
+            Visibility="{Binding IsPopoverOpen, Converter={StaticResource BoolToVisibility}}"
+            MouseLeftButtonDown="OnOutsideClick" />
+
+    <!-- ── 右下角紧凑上浮下载小窗（单层卡片，376px 宽）─────────────────── -->
+    <Grid x:Name="PopoverCard"
+          HorizontalAlignment="Right" VerticalAlignment="Bottom"
+          Margin="16,16,16,64"
+          Width="376" MaxWidth="396" MaxHeight="388"
+          Visibility="{Binding IsPopoverOpen, Converter={StaticResource BoolToVisibility}}">
+
+      <!-- 兄弟阴影层 -->
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="12" IsHitTestVisible="False">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.22" Direction="270" Color="Black" />
+        </Border.Effect>
+      </Border>
+
+      <Border CornerRadius="12"
+              Background="{DynamicResource SurfaceAltBrush}"
+              BorderBrush="{DynamicResource LineStrongBrush}"
+              BorderThickness="1"
+              ClipToBounds="True">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <!-- 紧凑头部 -->
+          <Border Grid.Row="0"
+                  Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="0,0,0,1"
+                  CornerRadius="11,11,0,0"
+                  Padding="14,9,8,9">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <DockPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                <TextBlock DockPanel.Dock="Left" Text="下载任务"
+                           FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding TasksPage.QueueSummaryText}"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="8,1,0,0"
+                           TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding TasksPage.HasDownloads, Converter={StaticResource BoolToVisibility}}" />
+              </DockPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="&#xED25;" Style="{StaticResource RowIconButton}" Width="26" Height="26" FontSize="12.5"
+                        Margin="0,0,2,0" Command="{Binding TasksPage.OpenDownloadFolderCommand}"
+                        ToolTip="打开下载文件夹" AutomationProperties.Name="打开下载文件夹" />
+                <Button Content="&#xE72C;" Style="{StaticResource RowIconButton}" Width="26" Height="26" FontSize="12.5"
+                        Margin="0,0,4,0" behaviors:Motion.SpinOnClick="True"
+                        Command="{Binding TasksPage.RefreshQueueCommand}"
+                        ToolTip="刷新队列" AutomationProperties.Name="刷新队列" />
+                <Button Content="全部 ›" Style="{StaticResource SecondaryButton}"
+                        Height="24" Padding="8,0" FontSize="11.5" Margin="0,0,4,0"
+                        ToolTip="前往任务记录页"
+                        Command="{Binding OpenTasksPageCommand}" />
+                <Button Content="&#xE8BB;" Style="{StaticResource RowIconButton}" Width="26" Height="26" FontSize="10.5"
+                        Command="{Binding ClosePopoverCommand}"
+                        ToolTip="收起 (Esc)" AutomationProperties.Name="收起下载队列" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- 紧凑主体（无内嵌大卡片） -->
+          <ScrollViewer Grid.Row="1"
+                        behaviors:SmoothScroll.IsEnabled="True"
+                        MaxHeight="334"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="14,8,14,12">
+              <!-- 状态提示条 -->
+              <Border CornerRadius="6" Padding="9,6" Margin="0,0,0,8"
+                      behaviors:Motion.Reveal="True"
+                      Visibility="{Binding TasksPage.HasQueueMessage, Converter={StaticResource BoolToVisibility}}">
+                <Border.Style>
+                  <Style TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource OkWeakBrush}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding TasksPage.QueueMessageIsError}" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding TasksPage.QueueMessage}" FontSize="11.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+              </Border>
+
+              <!-- 进行中 / 待处理列表 -->
+              <ItemsControl ItemsSource="{Binding TasksPage.Downloads}"
+                            ItemTemplate="{StaticResource CompactDownloadRow}"
+                            Visibility="{Binding TasksPage.HasDownloads, Converter={StaticResource BoolToVisibility}}" />
+
+              <StackPanel Orientation="Horizontal" Margin="0,6"
+                          Visibility="{Binding TasksPage.IsQueueLoading, Converter={StaticResource BoolToVisibility}}">
+                <Ellipse Style="{StaticResource Spinner}" />
+                <TextBlock Text="加载中" Style="{StaticResource LoadingText}" Margin="8,0,0,0" />
+              </StackPanel>
+
+              <TextBlock Text="{Binding TasksPage.QueueEmptyText}" Style="{StaticResource Muted}" FontSize="12"
+                         Margin="0,6,0,4"
+                         Visibility="{Binding TasksPage.IsQueueEmpty, Converter={StaticResource BoolToVisibility}}" />
+
+              <!-- 折叠下载历史 -->
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                      Margin="0,6,0,0" Padding="0,6,0,0"
+                      Visibility="{Binding TasksPage.HasDownloadHistory, Converter={StaticResource BoolToVisibility}}">
+                <Expander Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                  <Expander.Header>
+                    <TextBlock Text="{Binding TasksPage.DownloadHistory.Count, StringFormat='下载历史 · {0}'}" FontSize="12" />
+                  </Expander.Header>
+                  <StackPanel Margin="0,6,0,0">
+                    <Button Content="清除历史" Style="{StaticResource SecondaryButton}"
+                            Height="23" Padding="8,0" FontSize="11" HorizontalAlignment="Right"
+                            Command="{Binding TasksPage.ClearHistoryCommand}" />
+                    <ItemsControl ItemsSource="{Binding TasksPage.DownloadHistory}"
+                                  ItemTemplate="{StaticResource CompactDownloadRow}" />
+                  </StackPanel>
+                </Expander>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ── 折叠态：贴紧右边缘的半隐藏拉手（平时只露 16px 耳标，悬停平滑滑出） ── -->
+    <Grid x:Name="CollapsedHost"
+          HorizontalAlignment="Right" VerticalAlignment="Bottom"
+          Margin="0,0,0,16"
+          Width="46" Height="42"
+          Background="Transparent"
+          ClipToBounds="True"
+          MouseEnter="OnCollapsedMouseEnter"
+          MouseLeave="OnCollapsedMouseLeave"
+          Visibility="{Binding IsCollapsed, Converter={StaticResource BoolToVisibility}}">
+      <Grid x:Name="CollapsedSlideHost" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.58">
+        <Grid.RenderTransform>
+          <TranslateTransform x:Name="CollapsedSlide" X="26" />
+        </Grid.RenderTransform>
+        <Button Style="{StaticResource EdgePeekTrayButton}"
+                Command="{Binding TogglePopoverCommand}"
+                ToolTip="{Binding ToolTipText}"
+                AutomationProperties.Name="下载队列" />
+
+        <Border HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="-3,-3,0,0"
+                MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
+                BorderThickness="1.5" BorderBrush="{DynamicResource SurfaceBrush}"
+                IsHitTestVisible="False"
+                Visibility="{Binding ShowBadge, Converter={StaticResource BoolToVisibility}}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                  <Setter Property="Background" Value="{DynamicResource ErrBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <TextBlock Text="{Binding BadgeText}"
+                     FontSize="9" FontWeight="SemiBold"
+                     HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                    <Setter Property="Foreground" Value="{DynamicResource SurfaceBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- ── 展开态：右下角状态进度胶囊（下载中 / 待安装 / 失败 / 8 秒完成驻留） ── -->
+    <Grid x:Name="ExpandedPill"
+          HorizontalAlignment="Right" VerticalAlignment="Bottom"
+          Margin="0,0,16,16"
+          MinWidth="240" MaxWidth="320"
+          Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+
+      <!-- 兄弟阴影层 -->
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="12" IsHitTestVisible="False">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.18" Direction="270" Color="Black" />
+        </Border.Effect>
+      </Border>
+
+      <Button Style="{StaticResource ExpandedPillButton}"
+              Command="{Binding TogglePopoverCommand}"
+              ToolTip="{Binding ToolTipText}"
+              AutomationProperties.Name="{Binding HeadlineText}">
+        <Grid Margin="10,8,11,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <!-- 左侧语义状态圆标 -->
+          <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
+                  VerticalAlignment="Center" Margin="0,0,10,0">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource AccentWeakBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ToneKind}" Value="done">
+                    <Setter Property="Background" Value="{DynamicResource OkWeakBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding ToneKind}" Value="pending">
+                    <Setter Property="Background" Value="{DynamicResource WarnWeakBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                    <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13"
+                       HorizontalAlignment="Center" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="&#xE896;" />
+                  <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding ToneKind}" Value="done">
+                      <Setter Property="Text" Value="&#xE73E;" />
+                      <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ToneKind}" Value="pending">
+                      <Setter Property="Text" Value="&#xE7B8;" />
+                      <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ToneKind}" Value="error">
+                      <Setter Property="Text" Value="&#xE7BA;" />
+                      <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Border>
+
+          <!-- 中部：标题 + 副文 / 4px 平滑进度条 -->
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0"
+                         Text="{Binding HeadlineText}"
+                         FontSize="12.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         TextTrimming="CharacterEllipsis"
+                         TextWrapping="NoWrap"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding SubText}"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         Margin="8,0,0,0"
+                         VerticalAlignment="Center"
+                         Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
+
+            <TextBlock Text="{Binding SubText}"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextTertiaryBrush}"
+                       Margin="0,1,0,0"
+                       TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap"
+                       Visibility="{Binding ShowProgress, Converter={StaticResource InverseBoolToVisibility}}" />
+
+            <ProgressBar Height="4" Minimum="0" Maximum="100" Margin="0,6,0,0"
+                         behaviors:Motion.SmoothValue="{Binding ProgressPercent, Mode=OneWay}"
+                         IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                         BorderThickness="0"
+                         Background="{DynamicResource LineBrush}"
+                         Foreground="{DynamicResource AccentBrush}"
+                         Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisibility}}" />
+          </StackPanel>
+
+          <!-- 为右侧兄弟 × 按钮预留占位 -->
+          <Border Grid.Column="2" Width="26" IsHitTestVisible="False"
+                  Visibility="{Binding CanDismissPill, Converter={StaticResource BoolToVisibility}}" />
+        </Grid>
+      </Button>
+
+      <!-- 兄弟关闭按钮 -->
+      <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+              Margin="0,0,8,0"
+              Style="{StaticResource PillDismissButton}"
+              Content="&#xE8BB;"
+              Command="{Binding DismissPillCommand}"
+              Click="OnDismissPillClick"
+              ToolTip="收起提示"
+              AutomationProperties.Name="收起下载提示"
+              Visibility="{Binding CanDismissPill, Converter={StaticResource BoolToVisibility}}" />
+    </Grid>
+  </Grid>
+</UserControl>

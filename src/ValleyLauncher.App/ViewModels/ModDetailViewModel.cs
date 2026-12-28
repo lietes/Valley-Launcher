@@ -79,9 +79,11 @@ public sealed class ModDetailViewModel : ObservableObject
     private readonly Action _goBack;
     private readonly Func<Guid, Task<string?>> _installDownload;
     private readonly long? _ticketFileId;
+    private readonly string? _recoveryId;
     private readonly string? _nxmKey;
     private readonly long? _nxmExpires;
     private readonly Func<bool>? _isAutoInstallEnabled;
+    private readonly Action? _onDownloadEnqueued;
     private DownloadJob? _job;
     private Guid? _completedJobId;
     private bool _isEnqueueing;
@@ -109,9 +111,13 @@ public sealed class ModDetailViewModel : ObservableObject
         Func<Guid, Task<string?>> installDownload,
         NxmLink? ticket = null,
         Func<bool>? isAutoInstallEnabled = null,
-        IReadOnlyList<BbcBlock>? descriptionBlocks = null)
+        IReadOnlyList<BbcBlock>? descriptionBlocks = null,
+        IImageCache? imageCache = null,
+        Action? onDownloadEnqueued = null,
+        MissingModRowViewModel? recovery = null)
     {
         Model = model;
+        ImageCache = imageCache;
         _connection = connection;
         _queue = queue;
         _openUrl = openUrl;
@@ -120,6 +126,8 @@ public sealed class ModDetailViewModel : ObservableObject
         _goBack = goBack;
         _installDownload = installDownload;
         _isAutoInstallEnabled = isAutoInstallEnabled;
+        _onDownloadEnqueued = onDownloadEnqueued;
+        _recoveryId = recovery?.UniqueId;
 
         if (ticket is not null && ticket.FileId > 0)
         {
@@ -184,6 +192,11 @@ public sealed class ModDetailViewModel : ObservableObject
                 _requestFailed = true;
             }
         }
+        else if (recovery is not null)
+        {
+            // 变体需要用户主动选择，不继承普通详情页预选的主包。
+            _requestMessage = $"正在找回 {recovery.UniqueId}。原记录为 {recovery.SourceText}，请选择对应版本。";
+        }
         else
         {
             preferred = rows.FirstOrDefault(row => row.File.Primary && row.IsSelectable)
@@ -209,6 +222,8 @@ public sealed class ModDetailViewModel : ObservableObject
     private readonly List<NexusFileRowViewModel> _allRows;
 
     public NexusModDetail Model { get; }
+
+    public IImageCache? ImageCache { get; }
 
     public string Name => Model.Name;
 
@@ -548,6 +563,11 @@ public sealed class ModDetailViewModel : ObservableObject
         RefreshDownloadState();
         if (HasUsableTicket && SelectedFile is { } file)
         {
+            if (!file.CanDownloadFromLink)
+            {
+                SetRequestStatus("此文件不可用或格式不受支持，请重新选择 ZIP 文件。", isError: true);
+                return;
+            }
             await EnqueueAsync(file, target);
             return;
         }
@@ -713,7 +733,7 @@ public sealed class ModDetailViewModel : ObservableObject
             file.SizeIsEstimate ? 0 : file.SizeBytes,
             file.Extension,
             HasUsableTicket ? _nxmKey : null,
-            HasUsableTicket ? _nxmExpires : null) { Target = target };
+            HasUsableTicket ? _nxmExpires : null) { Target = target, ExpectedUniqueId = _recoveryId };
 
         _isEnqueueing = true;
         SetRequestStatus("正在加入下载队列…");
@@ -721,6 +741,7 @@ public sealed class ModDetailViewModel : ObservableObject
         try
         {
             await _queue.EnqueueAsync(request);
+            _onDownloadEnqueued?.Invoke();
         }
         catch (Exception ex)
         {

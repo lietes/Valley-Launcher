@@ -7,8 +7,7 @@
     <Border MaxWidth="1020" HorizontalAlignment="Stretch"
             Margin="34,26,34,30">
       <StackPanel>
-        <TextBlock Text="A LITTLE MORE TO EXPLORE" Style="{StaticResource Eyebrow}" />
-        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" Margin="0,8,0,0" />
+        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" />
         <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}" />
 
         <Border Style="{StaticResource Card}" Margin="0,22,0,0" Padding="24"

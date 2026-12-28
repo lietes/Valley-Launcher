@@ -1,0 +1,132 @@
+<UserControl x:Class="ValleyLauncher.App.Views.DebugModeSetting"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors">
+  <UserControl.Resources>
+    <Style x:Key="Shortcut" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+      <Setter Property="Height" Value="35" />
+      <Setter Property="Padding" Value="7,0,12,0" />
+      <Setter Property="Margin" Value="0,8,8,0" />
+      <Setter Property="Command" Value="{Binding DebugKeyCommand}" />
+    </Style>
+    <Style x:Key="Keycap" TargetType="Border">
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="Margin" Value="0,0,7,0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
+      <Setter Property="BorderThickness" Value="1,1,1,2" />
+    </Style>
+    <Style x:Key="KeyLabel" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <DataTemplate x:Key="DebugTools">
+      <StackPanel Margin="0,8,0,0">
+        <WrapPanel x:Name="MonitorShortcuts">
+          <Button x:Name="DebugF3" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F3}"
+                  ToolTip="在标题栏显示 WPF 帧率、最长帧间隔、慢帧次数和内存占用" AutomationProperties.AcceleratorKey="F3">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F3" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="{Binding PerformanceAction}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF4" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F4}"
+                  ToolTip="清空主窗口性能统计，保留开场对照记录" AutomationProperties.AcceleratorKey="F4">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F4" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="重置统计" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF12" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F12}"
+                  ToolTip="查看和复制运行环境、性能数据和最近两次开场记录" AutomationProperties.AcceleratorKey="F12">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F12" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="诊断摘要" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Content="数据目录" Height="35" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0"
+                  Command="{Binding OpenDataFolderCommand}" ToolTip="打开当前启动器的配置与日志目录" />
+        </WrapPanel>
+        <TextBlock Margin="0,15,0,0" Text="动画对照" FontWeight="Medium" Style="{StaticResource Body}" />
+        <TextBlock Margin="0,4,0,0" Text="{Binding DebugIntroHint}" Style="{StaticResource Secondary}"
+                   TextWrapping="Wrap" FontSize="12" />
+        <WrapPanel x:Name="DebugShortcuts">
+          <Button x:Name="DebugF5" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F5}"
+                  IsEnabled="{Binding CanDebugSelection}"
+                  ToolTip="预览当前选择的启动动画" AutomationProperties.AcceleratorKey="F5">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F5" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="当前动画" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF6" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F6}"
+                  IsEnabled="{Binding CanDebugSelection}"
+                  ToolTip="使用同款动画，对比旧版窗口和阴影的交接" AutomationProperties.AcceleratorKey="F6">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F6" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="旧版对照" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF7" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F7}"
+                  IsEnabled="{Binding CanDebugAnimation}"
+                  ToolTip="圆形展开，无冲击波" AutomationProperties.AcceleratorKey="F7">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F7" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="圆形" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF8" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F8}"
+                  IsEnabled="{Binding CanDebugAnimation}"
+                  ToolTip="纸页展开，带冲击波" AutomationProperties.AcceleratorKey="F8">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F8" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="纸页" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="DebugF9" Style="{StaticResource Shortcut}" CommandParameter="{x:Static Key.F9}"
+                  IsEnabled="{Binding CanDebugAnimation}"
+                  ToolTip="像素展开，带冲击波" AutomationProperties.AcceleratorKey="F9">
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource Keycap}"><TextBlock Text="F9" Style="{StaticResource KeyLabel}" /></Border>
+              <TextBlock Text="像素" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Margin="0,0,16,0">
+        <TextBlock Text="调试模式" Style="{StaticResource Body}" FontWeight="Medium" />
+        <TextBlock Text="{Binding DebugModeHint}" Style="{StaticResource Secondary}"
+                   Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12" />
+      </StackPanel>
+      <CheckBox Grid.Column="1" x:Name="DebugToggle" Style="{StaticResource Switch}"
+                VerticalAlignment="Center" IsChecked="{Binding DebugMode, Mode=TwoWay}"
+                AutomationProperties.Name="调试模式" AutomationProperties.AutomationId="DebugMode"
+                AutomationProperties.HelpText="{Binding DebugModeHint}" />
+    </Grid>
+    <ContentControl Focusable="False" behaviors:Motion.Reveal="True"
+                    Visibility="{Binding DebugMode, Converter={StaticResource BoolToVisibility}}">
+      <ContentControl.Style>
+        <Style TargetType="ContentControl">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding DebugMode}" Value="True">
+              <Setter Property="Content" Value="{Binding}" />
+              <Setter Property="ContentTemplate" Value="{StaticResource DebugTools}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ContentControl.Style>
+    </ContentControl>
+  </StackPanel>
+</UserControl>

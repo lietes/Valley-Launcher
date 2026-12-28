@@ -48,17 +48,15 @@ public partial class DiscoverView : UserControl
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DiscoverPageViewModel.IsDetailContentVisible)
-            && _viewModel?.IsDetailContentVisible == true && IsVisible)
-        {
-            Motion.FadeIn(DetailContentRoot, 0, 150);
-        }
-
         if (e.PropertyName == nameof(DiscoverPageViewModel.IsListVisible)
             && _viewModel?.IsListVisible == true)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RestoreScroll);
-            PlayListEnter();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                RestoreScroll();
+                if (IsVisible && _viewModel?.IsListVisible == true)
+                    Motion.StaggerItems(ModList, maxItems: 7, stepMs: 24, fromY: 16, durationMs: 255);
+            });
         }
 
         if (e.PropertyName == nameof(DiscoverPageViewModel.CurrentPage))
@@ -69,14 +67,15 @@ public partial class DiscoverView : UserControl
 
         if (e.PropertyName == nameof(DiscoverPageViewModel.ResultVersion))
         {
-            // 搜索或换页只做一次淡入，滚动不会触发。
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, PlayListEnter);
+            // 搜索、切排序或翻页时，等新卡片排版就绪后逐张错峰浮现；滚动不会触发。
+            PlayListEnter();
         }
     }
 
     private void PlayListEnter()
     {
-        if (IsVisible && _viewModel?.IsListVisible == true) Motion.EnterList(ModList);
+        if (IsVisible && _viewModel?.IsListVisible == true)
+            Motion.StaggerItems(ModList, maxItems: 8, stepMs: 38, fromY: 26, durationMs: 320);
     }
 
     private void ScrollListToTop()

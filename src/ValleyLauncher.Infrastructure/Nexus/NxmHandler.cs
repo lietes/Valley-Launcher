@@ -17,6 +17,7 @@ public sealed class NxmHandler(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(link);
+        var target = queue.Target;
 
         var premium = connection.User?.IsPremium == true;
         if (link.IsExpired(DateTimeOffset.UtcNow) && !premium)
@@ -52,11 +53,11 @@ public sealed class NxmHandler(
         }
 
         var file = detail.Files.FirstOrDefault(f => f.FileId == link.FileId);
-        if (file is null)
+        if (file is null || !file.CanDownloadFromLink)
         {
             return NxmHandleResult.Fail(
                 NxmHandleOutcome.Failed,
-                $"模组 {link.ModId} 下没有文件 {link.FileId}，链接可能已失效。");
+                $"模组 {link.ModId} 的文件 {link.FileId} 不可用或格式不受支持，请重新选择 ZIP 文件。");
         }
 
         var duplicate = queue.Jobs.FirstOrDefault(job =>
@@ -79,7 +80,7 @@ public sealed class NxmHandler(
             file.SizeIsEstimate ? 0 : file.SizeBytes,
             file.Extension,
             link.Key,
-            link.Expires);
+            link.Expires) { Target = target };
 
         var job = await queue.EnqueueAsync(request, cancellationToken).ConfigureAwait(false);
         return new NxmHandleResult(

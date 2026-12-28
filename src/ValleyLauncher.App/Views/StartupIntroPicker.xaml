@@ -1,0 +1,19 @@
+<UserControl x:Class="ValleyLauncher.App.Views.StartupIntroPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <WrapPanel Orientation="Horizontal">
+    <ListBox x:Name="IntroChoice" Style="{StaticResource SegList}" VerticalAlignment="Center"
+             SelectedIndex="{Binding StartupIntroIndex, Mode=TwoWay}"
+             AutomationProperties.Name="启动动画" AutomationProperties.AutomationId="StartupIntro">
+      <sys:String>纸页</sys:String>
+      <sys:String>像素</sys:String>
+      <sys:String>圆形</sys:String>
+      <sys:String>关闭</sys:String>
+    </ListBox>
+    <Button x:Name="PreviewIntro" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
+            Margin="12,2,0,2" Height="32" Padding="13,0" Content="预览"
+            AutomationProperties.Name="预览启动动画" Command="{Binding PreviewIntroCommand}"
+            ToolTip="{Binding PreviewIntroHint}" />
+  </WrapPanel>
+</UserControl>

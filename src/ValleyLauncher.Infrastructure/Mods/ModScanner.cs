@@ -13,7 +13,7 @@ public sealed class ModScanner : IModScanner
 {
     private const string ManifestFileName = "manifest.json";
 
-    public ModScanResult Scan(string? modsPath, IProgress<int>? progress = null)
+    public ModScanResult Scan(string? modsPath, IProgress<int>? progress = null, string? smapiVersion = null)
     {
         if (string.IsNullOrWhiteSpace(modsPath) || !Directory.Exists(modsPath))
         {
@@ -26,14 +26,14 @@ public sealed class ModScanner : IModScanner
 
         Walk(root, root, disabledByParent: false, found, ref visited, progress);
 
-        return Diagnose(root, found);
+        return Diagnose(root, found, smapiVersion);
     }
 
     public ModScanResult RefreshSwitches(ModScanResult previous, IReadOnlyCollection<ScannedMod> renamed, bool enabled)
     {
         var changed = renamed.ToHashSet();
         var root = previous.ModsPath;
-        if (changed.Count == 0 || !changed.IsSubsetOf(previous.Mods)) return Scan(root);
+        if (changed.Count == 0 || !changed.IsSubsetOf(previous.Mods)) return Scan(root, smapiVersion: previous.SmapiVersion);
         var found = new List<ScannedMod>(previous.Count);
         foreach (var old in previous.Mods)
         {
@@ -43,24 +43,25 @@ public sealed class ModScanner : IModScanner
                 found.Add(new ScannedMod
                 {
                     FolderPath = old.FolderPath, RelativePath = old.RelativePath,
-                    IsDisabled = old.IsDisabled, Manifest = old.Manifest, LoadError = old.LoadError
+                    IsDisabled = old.IsDisabled, Manifest = old.Manifest, LoadError = old.LoadError,
+                    EntryIssue = old.EntryIssue
                 });
                 continue;
             }
 
             var name = Path.GetFileName(old.FolderPath);
             var parent = Path.GetDirectoryName(old.FolderPath);
-            if (parent is null || name.StartsWith('.') != enabled) return Scan(root);
+            if (parent is null || name.StartsWith('.') != enabled) return Scan(root, smapiVersion: previous.SmapiVersion);
             var path = Path.Combine(parent, enabled ? name.TrimStart('.') : "." + name);
             if (!TryReadMod(path, root, false, out var updated) || updated is null ||
                 !string.Equals(updated.UniqueId, old.UniqueId, StringComparison.OrdinalIgnoreCase))
-                return Scan(root);
+                return Scan(root, smapiVersion: previous.SmapiVersion);
             found.Add(updated);
         }
-        return Diagnose(root, found);
+        return Diagnose(root, found, previous.SmapiVersion);
     }
 
-    private static ModScanResult Diagnose(string root, List<ScannedMod> found)
+    private static ModScanResult Diagnose(string root, List<ScannedMod> found, string? smapiVersion)
     {
         // ── 交叉检查：重复 UniqueID、缺前置、前置版本过低 ─────────────────
         var byId = new Dictionary<string, List<ScannedMod>>(StringComparer.OrdinalIgnoreCase);
@@ -90,6 +91,8 @@ public sealed class ModScanner : IModScanner
             }
             else if (mod.Manifest is not null)
             {
+                if (mod.EntryIssue is { } entry) issues.Add(entry);
+                if (ModCompatibility.CheckApi(mod.Manifest, smapiVersion) is { } api) issues.Add(api);
                 CollectDependencyIssues(mod, byId, issues);
 
                 if (!mod.IsDisabled && byId.TryGetValue(mod.UniqueId, out var sameId) && sameId.Count(m => !m.IsDisabled) > 1)
@@ -114,6 +117,7 @@ public sealed class ModScanner : IModScanner
 
         return new ModScanResult
         {
+            SmapiVersion = smapiVersion,
             ModsPath = root,
             Mods = ordered
         };
@@ -133,7 +137,8 @@ public sealed class ModScanner : IModScanner
             progress?.Report(visited);
         }
 
-        if (TryReadMod(dir, root, disabledByParent, out var mod))
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(dir), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)
+            && TryReadMod(dir, root, disabledByParent, out var mod))
         {
             found.Add(mod!);
             return; // 模组目录里的子目录是它自己的资源，不再当模组扫描
@@ -161,6 +166,12 @@ public sealed class ModScanner : IModScanner
     private static bool TryReadMod(string dir, string root, bool disabledByParent, out ScannedMod? mod)
     {
         mod = null;
+        var relative = Path.GetRelativePath(root, dir);
+        if (string.IsNullOrWhiteSpace(relative) || relative is "." or "./" or ".\\")
+        {
+            return false;
+        }
+
         var manifestPath = Path.Combine(dir, ManifestFileName);
         if (!File.Exists(manifestPath))
         {
@@ -169,7 +180,6 @@ public sealed class ModScanner : IModScanner
 
         var name = Path.GetFileName(dir);
         var isDisabled = disabledByParent || name.StartsWith('.');
-        var relative = Path.GetRelativePath(root, dir);
 
         string json;
         try
@@ -195,6 +205,7 @@ public sealed class ModScanner : IModScanner
                 FolderPath = dir,
                 RelativePath = relative,
                 Manifest = manifest,
+                EntryIssue = ModCompatibility.CheckEntry(dir, manifest),
                 IsDisabled = isDisabled
             };
         }

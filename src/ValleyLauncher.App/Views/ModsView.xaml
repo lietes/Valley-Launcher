@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:ValleyLauncher.App.ViewModels"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views"
              Background="Transparent"
              xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors">
 
@@ -35,12 +36,13 @@
             <ColumnDefinition Width="144" />
             <ColumnDefinition Width="96" />
             <ColumnDefinition Width="104" />
+            <ColumnDefinition Width="96" />
             <ColumnDefinition Width="64" />
           </Grid.ColumnDefinitions>
 
-          <Border Grid.ColumnSpan="7" Background="{DynamicResource HoverBrush}" Opacity="0" IsHitTestVisible="False"
+          <Border Grid.ColumnSpan="8" Background="{DynamicResource HoverBrush}" Opacity="0" IsHitTestVisible="False"
                   behaviors:Motion.Lit="{Binding IsMouseOver, ElementName=row}" />
-          <Border Grid.ColumnSpan="7" Background="{DynamicResource SelectedBrush}" Opacity="0" IsHitTestVisible="False"
+          <Border Grid.ColumnSpan="8" Background="{DynamicResource SelectedBrush}" Opacity="0" IsHitTestVisible="False"
                   behaviors:Motion.Lit="{Binding IsSelected}" />
           <CheckBox Grid.Column="0" Style="{StaticResource Tick}" VerticalAlignment="Center"
                     HorizontalAlignment="Left" Margin="0,0,0,0"
@@ -63,24 +65,99 @@
                      VerticalAlignment="Center" />
 
           <TextBlock Grid.Column="5" Text="{Binding StatusText}" Style="{StaticResource StatusText}"
-                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
 
-          <CheckBox Grid.Column="6" Style="{StaticResource Switch}" VerticalAlignment="Center"
+          <StackPanel Grid.Column="6" Orientation="Horizontal"
+                      HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0">
+            <Button Style="{StaticResource RowIconButton}" Content="&#xE946;"
+                    ToolTip="查看模组信息" AutomationProperties.Name="查看模组信息"
+                    Command="{Binding DataContext.ShowModInfoCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+            <Button Style="{StaticResource RowIconButton}" Content="&#xED25;" Margin="2,0,0,0"
+                    ToolTip="打开文件位置" AutomationProperties.Name="打开文件位置"
+                    Command="{Binding DataContext.OpenRowFolderCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+            <Button Style="{StaticResource RowDangerIconButton}" Content="&#xE74D;" Margin="2,0,0,0"
+                    ToolTip="删除模组" AutomationProperties.Name="删除模组"
+                    Command="{Binding DataContext.DeleteModCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+          </StackPanel>
+
+          <CheckBox Grid.Column="7" Style="{StaticResource Switch}" VerticalAlignment="Center"
                     HorizontalAlignment="Right" Margin="0,0,4,0"
                     AutomationProperties.Name="{Binding Name}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
 
-          <Border Grid.ColumnSpan="7" VerticalAlignment="Bottom" Height="1"
+          <Border Grid.ColumnSpan="8" VerticalAlignment="Bottom" Height="1"
                   Background="{DynamicResource LineBrush}" />
+        </Grid>
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="MissingModRow" DataType="{x:Type vm:MissingModRowViewModel}">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding DisplayName}" Style="{StaticResource Body}" FontWeight="SemiBold"
+                         TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Border CornerRadius="5" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                      Background="{DynamicResource AccentWeakBrush}"
+                      Visibility="{Binding HasNexusSource, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Nexus" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+              </Border>
+            </WrapPanel>
+            <TextBlock Text="{Binding UniqueId}" Style="{StaticResource Muted}" FontSize="11.5" Margin="0,2,0,0"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SourceText}" Style="{StaticResource Secondary}" FontSize="12" Margin="0,3,0,0"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding StatusText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                      <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+
+          <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <Button Content="{Binding PrimaryActionText}" Style="{StaticResource PrimaryButton}"
+                    Height="30" Padding="12,0" FontSize="12.5" Margin="0,0,8,0"
+                    IsEnabled="{Binding CanRunPrimaryAction}"
+                    Command="{Binding DataContext.DownloadMissingModCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+            <Button Content="查看详情" Style="{StaticResource SecondaryButton}"
+                    Height="30" Padding="11,0" FontSize="12.5" Margin="0,0,8,0"
+                    Visibility="{Binding HasNexusSource, Converter={StaticResource BoolToVisibility}}"
+                    Command="{Binding DataContext.InspectMissingModCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+            <Button Content="从方案移除" Style="{StaticResource SecondaryButton}"
+                    Height="30" Padding="11,0" FontSize="12.5"
+                    Command="{Binding DataContext.RemoveMissingModCommand, RelativeSource={RelativeSource AncestorType=views:ModsView}}"
+                    CommandParameter="{Binding}" />
+          </WrapPanel>
         </Grid>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
 
   <Grid>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
+    <!-- 主列表视图（弹窗打开时保留在遮罩下方，保持页面连贯） -->
+    <Grid x:Name="ModListRoot">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
 
     <!-- 固定区：标题、工具条、提示条、列头。右边多留 8px 给滚动条，保证和列表列对齐 -->
     <Border Grid.Row="0" HorizontalAlignment="Stretch"
@@ -96,7 +173,7 @@
           <StackPanel>
             <DockPanel LastChildFill="False">
               <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
-              <!-- 当前方案：点开还是原来的方案菜单；经典侧边栏模式或窗格/纸页布局里它本来就在左边栏，这里隐藏 -->
+              <!-- 当前方案：点开还是原来的方案菜单；经典侧边栏模式或纸页布局里它本来就在左边栏，这里隐藏 -->
               <Button DockPanel.Dock="Left" x:Name="PlanPill" Style="{StaticResource PlanPill}" Margin="14,0,0,0"
                       VerticalAlignment="Center" Click="OnPlanPillClick"
                       AutomationProperties.Name="切换模组方案"
@@ -126,16 +203,23 @@
                       Visibility="{Binding DataContext.HasProfileChanges, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
                       Command="{Binding DataContext.CaptureProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
             <Button Content="导入模组" Style="{StaticResource PrimaryButton}"
-                    Height="34" Margin="0,0,10,0"
+                    Height="34" Margin="0,0,8,0"
                     Click="OnImportClick"
                     ToolTip="选 zip 压缩包导入；也可以直接把 zip 拖进这个窗口" />
-            <Button Content="重新扫描" Style="{StaticResource SecondaryButton}" Height="34"
+            <Button Content="&#xED25;" Style="{StaticResource IconButton}"
+                    Width="30" Height="30" FontSize="14" Margin="0,0,4,0" VerticalAlignment="Center"
+                    ToolTip="打开模组文件夹" AutomationProperties.Name="打开模组文件夹"
+                    Command="{Binding OpenModsFolderCommand}" />
+            <Button Content="&#xE72C;" Style="{StaticResource IconButton}"
+                    Width="30" Height="30" FontSize="14" VerticalAlignment="Center"
+                    behaviors:Motion.SpinOnClick="True"
+                    ToolTip="重新扫描" AutomationProperties.Name="重新扫描"
                     Command="{Binding RescanCommand}" />
           </StackPanel>
         </Grid>
 
         <!-- 工具条：搜索 + 筛选 -->
-        <Grid Margin="0,16,0,0">
+        <Grid Margin="0,20,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="300" />
             <ColumnDefinition Width="*" />
@@ -143,10 +227,13 @@
 
           <Grid>
             <TextBox x:Name="SearchBox" Style="{StaticResource PathBox}" Height="34" VerticalContentAlignment="Center"
-                     Padding="10,0"
+                     Padding="30,0,10,0"
                      Text="{Binding Query, UpdateSourceTrigger=PropertyChanged, Delay=120}" />
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" IsHitTestVisible="False"
+                       Margin="11,0,0,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
             <TextBlock Text="搜索名称、作者或 UniqueID" IsHitTestVisible="False"
-                       Margin="28,0,0,0" VerticalAlignment="Center"
+                       Margin="30,0,0,0" VerticalAlignment="Center"
                        Foreground="{DynamicResource TextTertiaryBrush}" FontSize="13">
               <TextBlock.Style>
                 <!-- 水印跟 TextBox.Text 走，敲下第一个字符就消失（不受 120ms 防抖影响） -->
@@ -167,6 +254,32 @@
                    ItemsSource="{Binding FilterLabels}"
                    SelectedIndex="{Binding FilterIndex, Mode=TwoWay}" />
         </Grid>
+
+        <!-- 当前方案存在未找到模组的提示条 -->
+        <Border x:Name="MissingModsBanner" Margin="0,12,0,0" CornerRadius="8" ClipToBounds="True"
+                Background="{DynamicResource WarnWeakBrush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                behaviors:Motion.Reveal="True"
+                Visibility="{Binding HasMissingProfileMods, Converter={StaticResource BoolToVisibility}}">
+          <Grid>
+            <Border Width="3" HorizontalAlignment="Left" Background="{DynamicResource WarnBrush}" />
+            <Grid Margin="15,9,14,9">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <DockPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                           Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center" Margin="0,1,9,0" />
+                <TextBlock Text="{Binding MissingModsSummaryText}" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              </DockPanel>
+              <Button Grid.Column="1" Content="查看未找到" Style="{StaticResource SecondaryButton}"
+                      Height="28" Padding="12,0" FontSize="12" VerticalAlignment="Center"
+                      Command="{Binding OpenMissingModsCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
 
         <!-- 操作结果条 -->
         <Border x:Name="msgBar" Margin="0,12,0,0" CornerRadius="7" Padding="12,8"
@@ -227,6 +340,10 @@
               <Button Content="禁用" Style="{StaticResource SecondaryButton}" Height="28" Padding="12,0"
                       FontSize="12" Margin="0,0,8,0"
                       Command="{Binding DisableSelectedCommand}" />
+              <Button Content="删除" Style="{StaticResource SecondaryButton}"
+                      Foreground="{DynamicResource ErrBrush}"
+                      Height="28" Padding="12,0" FontSize="12" Margin="0,0,8,0"
+                      Command="{Binding DeleteSelectedCommand}" />
               <Button Content="取消选择" Style="{StaticResource SecondaryButton}" Height="28" Padding="12,0"
                       FontSize="12" Command="{Binding ClearSelectionCommand}" />
             </StackPanel>
@@ -242,6 +359,7 @@
             <ColumnDefinition Width="144" />
             <ColumnDefinition Width="96" />
             <ColumnDefinition Width="104" />
+            <ColumnDefinition Width="96" />
             <ColumnDefinition Width="64" />
           </Grid.ColumnDefinitions>
           <CheckBox Grid.Column="0" Style="{StaticResource Tick}" VerticalAlignment="Center"
@@ -253,7 +371,9 @@
           <TextBlock Grid.Column="3" Text="作者" Style="{StaticResource Muted}" FontSize="11" />
           <TextBlock Grid.Column="4" Text="类型" Style="{StaticResource Muted}" FontSize="11" />
           <TextBlock Grid.Column="5" Text="状态" Style="{StaticResource Muted}" FontSize="11" />
-          <TextBlock Grid.Column="6" Text="启用" Style="{StaticResource Muted}" FontSize="11"
+          <TextBlock Grid.Column="6" Text="操作" Style="{StaticResource Muted}" FontSize="11"
+                     HorizontalAlignment="Right" Margin="0,0,6,0" />
+          <TextBlock Grid.Column="7" Text="启用" Style="{StaticResource Muted}" FontSize="11"
                      HorizontalAlignment="Right" Margin="0,0,6,0" />
         </Grid>
         <Border Height="1" Background="{DynamicResource LineStrongBrush}" />
@@ -281,7 +401,7 @@
                VirtualizingStackPanel.IsVirtualizing="True"
                VirtualizingStackPanel.VirtualizationMode="Recycling"
                VirtualizingPanel.ScrollUnit="Pixel"
-                      VirtualizingPanel.CacheLength="1,1" VirtualizingPanel.CacheLengthUnit="Page">
+               VirtualizingPanel.CacheLength="6,6" VirtualizingPanel.CacheLengthUnit="Item">
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
@@ -312,6 +432,492 @@
         <TextBlock Style="{StaticResource Muted}" FontSize="11"
                    Text="开关自动保存到当前方案，下次启动游戏时生效。" />
       </Border>
+    </Grid>
+    </Grid>
+
+    <!-- 未找到的模组 · 页内居中弹窗（Modal 浮层） -->
+    <Grid x:Name="MissingModsRoot"
+          Visibility="{Binding IsMissingModsVisible, Converter={StaticResource BoolToVisibility}}">
+      <!-- 半透明暗色遮罩：点空白处关闭弹窗 -->
+      <Border x:Name="ModalBackdrop" Background="#66000000"
+              MouseLeftButtonDown="OnModalBackdropClick" />
+
+      <!-- 居中浮层窗口卡片 -->
+      <Grid x:Name="ModalDialog"
+            Margin="36,28" MaxWidth="880" MaxHeight="700"
+            HorizontalAlignment="Stretch" VerticalAlignment="Center"
+            RenderTransformOrigin="0.5,0.5">
+        <!-- 独立阴影底板：不套在文字容器上，保证 ClearType 锐利与 GPU 合成流畅 -->
+        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="14" IsHitTestVisible="False">
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.28" Direction="270" Color="Black" />
+          </Border.Effect>
+        </Border>
+
+        <Border Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource LineStrongBrush}"
+                BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 弹窗标题栏 -->
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+                    Padding="22,16,16,14">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                  <TextBlock Text="未找到的模组" FontSize="18" FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{Binding MissingModsSummaryText}" Style="{StaticResource Muted}"
+                             FontSize="12.5" Margin="0,3,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                  <Button Content="&#xE72C;" Style="{StaticResource IconButton}"
+                          Width="28" Height="28" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"
+                          behaviors:Motion.SpinOnClick="True"
+                          ToolTip="重新扫描" AutomationProperties.Name="重新扫描"
+                          Command="{Binding RescanCommand}" />
+                  <Button Content="全部从方案移除" Style="{StaticResource SecondaryButton}"
+                          Height="28" Padding="10,0" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                          Visibility="{Binding HasMissingProfileMods, Converter={StaticResource BoolToVisibility}}"
+                          Command="{Binding RemoveAllMissingModsCommand}" />
+                  <Button Content="&#xE8BB;" Style="{StaticResource IconButton}"
+                          Width="28" Height="28" FontSize="11" VerticalAlignment="Center"
+                          ToolTip="关闭 (Esc)" AutomationProperties.Name="关闭未找到模组弹窗"
+                          Command="{Binding CloseMissingModsCommand}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- 弹窗可滚动内容区 -->
+            <ScrollViewer x:Name="MissingModsScroll" Grid.Row="1"
+                          behaviors:SmoothScroll.IsEnabled="True"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="MissingModsContent" Margin="22,16,22,20">
+                <Border Margin="0,0,0,14" CornerRadius="7" Padding="12,8"
+                        behaviors:Motion.Reveal="True"
+                        Visibility="{Binding HasMissingViewMessage, Converter={StaticResource BoolToVisibility}}">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="{DynamicResource AccentWeakBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding MissingViewMessageIsError}" Value="True">
+                          <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding MissingViewMessage}" FontSize="12.5" TextWrapping="Wrap"
+                               VerticalAlignment="Center">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding MissingViewMessageIsError}" Value="True">
+                              <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                    <Button Grid.Column="1" Content="关闭" Style="{StaticResource SecondaryButton}"
+                            Height="26" Padding="10,0" Margin="12,0,0,0" FontSize="12"
+                            Command="{Binding DismissMissingMessageCommand}" />
+                  </Grid>
+                </Border>
+
+                <Border CornerRadius="10" Padding="16,14"
+                        Background="{DynamicResource OkWeakBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        behaviors:Motion.Reveal="True"
+                        Visibility="{Binding HasMissingProfileMods, Converter={StaticResource InverseBoolToVisibility}}">
+                  <StackPanel>
+                    <TextBlock Text="✓ 当前方案的模组已全部找到" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource OkBrush}" />
+                    <TextBlock Text="可以关闭此窗口回到模组列表，或在下方查看最近完成的下载任务。" Style="{StaticResource Muted}"
+                               Margin="0,4,0,0" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="18,16"
+                        Visibility="{Binding HasMissingProfileMods, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <DockPanel LastChildFill="False">
+                      <TextBlock DockPanel.Dock="Left" Text="待找回清单" Style="{StaticResource SectionTitle}" />
+                      <TextBlock DockPanel.Dock="Right" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                                 Text="可直接拖入 .zip 安装，完成后将自动刷新" />
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding MissingProfileMods}"
+                                  ItemTemplate="{StaticResource MissingModRow}"
+                                  Margin="0,10,0,0" />
+                  </StackPanel>
+                </Border>
+
+                <views:DownloadQueueCard DataContext="{Binding TasksPage}" />
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- 弹窗底栏 -->
+            <Border Grid.Row="2" Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                    Padding="22,12">
+              <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Style="{StaticResource Muted}" FontSize="11.5"
+                           Text="支持直接拖入 .zip 安装 · 按 Esc 或点击空白处关闭" />
+                <Button DockPanel.Dock="Right" Content="关闭" Style="{StaticResource SecondaryButton}"
+                        Height="32" MinWidth="76" Padding="14,0"
+                        Command="{Binding CloseMissingModsCommand}" />
+              </DockPanel>
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- 模组信息 · 页内居中弹窗（Modal 浮层） -->
+    <Grid x:Name="ModInfoRoot"
+          Visibility="{Binding HasActiveModInfo, Converter={StaticResource BoolToVisibility}}">
+      <Border x:Name="ModInfoBackdrop" Background="#66000000"
+              MouseLeftButtonDown="OnModInfoBackdropClick" />
+
+      <Grid x:Name="ModInfoDialog"
+            DataContext="{Binding ActiveModInfo}"
+            Margin="36,28" MaxWidth="640" MaxHeight="660"
+            HorizontalAlignment="Stretch" VerticalAlignment="Center"
+            RenderTransformOrigin="0.5,0.5">
+        <!-- 独立阴影底板：避免套在文本容器上导致 ClearType 模糊或合成卡顿 -->
+        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="14" IsHitTestVisible="False">
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.28" Direction="270" Color="Black" />
+          </Border.Effect>
+        </Border>
+
+        <Border Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource LineStrongBrush}"
+                BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 弹窗标题栏 -->
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+                    Padding="22,16,16,14">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                  <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Border CornerRadius="6" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                      <Border.Style>
+                        <Style TargetType="Border">
+                          <Setter Property="Background" Value="{DynamicResource OkWeakBrush}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                              <Setter Property="Background" Value="{DynamicResource SurfaceAlt2Brush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Border.Style>
+                      <TextBlock Text="{Binding StateText}" FontSize="11" FontWeight="SemiBold">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Text="{Binding UniqueId}" Style="{StaticResource Muted}"
+                             FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Button Grid.Column="1" Content="&#xE8BB;" Style="{StaticResource IconButton}"
+                        Width="28" Height="28" FontSize="11" VerticalAlignment="Top"
+                        ToolTip="关闭 (Esc)" AutomationProperties.Name="关闭模组信息弹窗"
+                        Command="{Binding CloseCommand}" />
+              </Grid>
+            </Border>
+
+            <!-- 弹窗可滚动内容区 -->
+            <ScrollViewer x:Name="ModInfoScroll" Grid.Row="1"
+                          behaviors:SmoothScroll.IsEnabled="True"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="22,16,22,20">
+                <!-- 简介 -->
+                <Border CornerRadius="10" Padding="15,12" Margin="0,0,0,14"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisibility}}">
+                  <TextBlock Text="{Binding Description}" Style="{StaticResource Body}"
+                             FontSize="13" LineHeight="20" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- 基本元数据 -->
+                <Border CornerRadius="10" Padding="16,14" Margin="0,0,0,14"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                  <StackPanel>
+                    <TextBlock Text="基本信息" Style="{StaticResource Eyebrow}" FontSize="11" Margin="0,0,0,10" />
+
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="版本" Style="{StaticResource Muted}" FontSize="11" />
+                        <TextBlock Text="{Binding Version}" Style="{StaticResource Body}" FontSize="13"
+                                   FontWeight="SemiBold" Margin="0,2,0,0" TextWrapping="Wrap" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <TextBlock Text="作者" Style="{StaticResource Muted}" FontSize="11" />
+                        <TextBlock Text="{Binding Author}" Style="{StaticResource Body}" FontSize="13"
+                                   FontWeight="SemiBold" Margin="0,2,0,0" TextWrapping="Wrap" />
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="类型" Style="{StaticResource Muted}" FontSize="11" />
+                        <TextBlock Text="{Binding KindText}" Style="{StaticResource Body}" FontSize="13"
+                                   FontWeight="SemiBold" Margin="0,2,0,0" />
+                      </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,12,0,10" />
+
+                    <Grid Margin="0,0,0,8"
+                          Visibility="{Binding HasMinimumApiVersion, Converter={StaticResource BoolToVisibility}}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="88" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="最低 SMAPI" Style="{StaticResource Muted}" FontSize="12" />
+                      <TextBlock Grid.Column="1" Text="{Binding MinimumApiVersion}" Style="{StaticResource Body}"
+                                 FontSize="12.5" TextWrapping="Wrap" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,8"
+                          Visibility="{Binding HasEntryDll, Converter={StaticResource BoolToVisibility}}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="88" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="入口 DLL" Style="{StaticResource Muted}" FontSize="12" />
+                      <TextBlock Grid.Column="1" Text="{Binding EntryDll}" Style="{StaticResource Body}"
+                                 FontSize="12.5" TextWrapping="Wrap" />
+                    </Grid>
+
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="88" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="所在目录" Style="{StaticResource Muted}" FontSize="12" />
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding RelativePath}" Style="{StaticResource Body}"
+                                   FontSize="12.5" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FolderPath}" Style="{StaticResource Muted}"
+                                   FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <!-- 诊断问题 -->
+                <Border CornerRadius="10" Padding="15,12" Margin="0,0,0,14"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        Visibility="{Binding HasIssues, Converter={StaticResource BoolToVisibility}}">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="{DynamicResource WarnWeakBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasErrorIssue}" Value="True">
+                          <Setter Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                      <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                 VerticalAlignment="Center" Margin="0,1,7,0">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasErrorIssue}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <TextBlock Text="需要处理的问题" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasErrorIssue}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </DockPanel>
+
+                    <ItemsControl ItemsSource="{Binding Issues}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Margin="0,0,0,6">
+                            <TextBlock TextWrapping="Wrap" FontSize="12.5"
+                                       Foreground="{DynamicResource TextPrimaryBrush}">
+                              <Run Text="· [" FontWeight="SemiBold" /><Run Text="{Binding ShortLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="] " FontWeight="SemiBold" /><Run Text="{Binding Message, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding Detail}" FontSize="11.5"
+                                       TextWrapping="Wrap" Margin="10,2,0,0">
+                              <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                  <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                  <Setter Property="Visibility" Value="Visible" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Detail}" Value="{x:Null}">
+                                      <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Detail}" Value="">
+                                      <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </TextBlock.Style>
+                            </TextBlock>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <!-- 前置依赖与内容包 -->
+                <Border CornerRadius="10" Padding="16,14" Margin="0,0,0,14"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                  <StackPanel>
+                    <TextBlock Text="前置与内容包" Style="{StaticResource Eyebrow}" FontSize="11" Margin="0,0,0,8" />
+
+                    <StackPanel Margin="0,0,0,10"
+                                Visibility="{Binding HasContentPackTarget, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Text="内容包目标 (ContentPackFor)" Style="{StaticResource Muted}" FontSize="11.5" />
+                      <TextBlock Text="{Binding ContentPackTarget}" Style="{StaticResource Body}"
+                                 FontSize="12.5" FontWeight="SemiBold" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock Text="前置依赖" Style="{StaticResource Muted}" FontSize="11.5" Margin="0,0,0,3"
+                               Visibility="{Binding HasContentPackTarget, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding DependenciesText}" FontSize="12.5" LineHeight="20" TextWrapping="Wrap">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasDependencies}" Value="False">
+                              <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
+                </Border>
+
+                <!-- Nexus 来源信息 -->
+                <Border CornerRadius="10" Padding="15,12"
+                        Background="{DynamicResource AccentWeakBrush}"
+                        BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1"
+                        Visibility="{Binding HasNexusModId, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <Border CornerRadius="5" Padding="7,1" Background="{DynamicResource SurfaceAltBrush}">
+                        <TextBlock Text="Nexus" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentBrush}" />
+                      </Border>
+                      <TextBlock Text="来源信息" Style="{StaticResource Eyebrow}" FontSize="11"
+                                 Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding SourceSummary}" Style="{StaticResource Body}"
+                               FontSize="12.5" Margin="0,6,0,0" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- 弹窗底栏 -->
+            <Border Grid.Row="2" Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                    Padding="22,12">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Content="打开文件夹" Style="{StaticResource SecondaryButton}"
+                          Height="32" Padding="12,0" FontSize="12.5" Margin="0,0,8,0"
+                          Command="{Binding OpenFolderCommand}" />
+                  <Button Content="删除模组" Style="{StaticResource SecondaryButton}"
+                          Foreground="{DynamicResource ErrBrush}"
+                          Height="32" Padding="12,0" FontSize="12.5"
+                          Command="{Binding DeleteCommand}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <Button Content="在发现页查看详情" Style="{StaticResource PrimaryButton}"
+                          Height="32" Padding="14,0" FontSize="12.5" Margin="0,0,8,0"
+                          Visibility="{Binding HasNexusModId, Converter={StaticResource BoolToVisibility}}"
+                          Command="{Binding OpenInDiscoverCommand}" />
+                  <Button Content="关闭" Style="{StaticResource SecondaryButton}"
+                          Height="32" MinWidth="72" Padding="14,0" FontSize="12.5"
+                          Command="{Binding CloseCommand}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
     </Grid>
   </Grid>
 </UserControl>

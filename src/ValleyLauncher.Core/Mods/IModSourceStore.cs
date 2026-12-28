@@ -13,6 +13,8 @@ public sealed record ModSourceRecord(
 
 public interface IModSourceStore
 {
+    string? LastError => null;
+
     IReadOnlyList<ModSourceRecord> Load();
 
     /// <summary>Adds or replaces records by UniqueId.</summary>

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using ValleyLauncher.Core.Downloads;
@@ -24,6 +25,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
     private bool _disposed;
     private int _active;
     public DownloadTarget? Target { get; set; }
+    public string? PersistenceError { get; private set; }
 
     public DownloadQueue(
         IDownloadResolver resolver,
@@ -91,6 +93,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
         }
 
         var saved = _store.Load();
+        PersistenceError = _store.LastError;
         var repaired = false;
         lock (_sync)
         {
@@ -137,6 +140,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             var target = request.Target ?? Target;
             entry.InstallContext = target?.Context;
             entry.TargetModsPath = target?.ModsPath;
+            entry.ProfileId = target?.ProfileId;
             _entries.Add(entry);
             PersistLocked();
         }
@@ -528,6 +532,11 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             }
         }
 
+        // 网页选定的文件可能没有扩展名，下载 URL 也可能没有文件名。确认实际格式后再交给安装流程。
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(entry.Request.Extension))
+            fileName = Path.ChangeExtension(fileName, IsZipArchive(part) ? ".zip" : ".download");
+
         lock (_sync)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -547,6 +556,19 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
         }
 
         Raise(entry.Snapshot());
+    }
+
+    private static bool IsZipArchive(string path)
+    {
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            return archive.Entries.Count > 0;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     private void Finish(Entry entry, DownloadState state, string? message, string? webUrl = null)
@@ -592,7 +614,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
 
     private void PersistLocked()
     {
-        _store.Save(_entries.Select(e => e.Snapshot()));
+        PersistenceError = _store.Save(_entries.Select(e => e.Snapshot())) ? null : _store.LastError;
     }
 
     private void Raise(DownloadJob job)
@@ -630,6 +652,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             Id = job.Id;
             InstallContext = job.InstallContext;
             TargetModsPath = job.TargetModsPath;
+            ProfileId = job.ProfileId;
             Request = new NexusDownloadRequest(
                 job.ModId,
                 job.FileId,
@@ -638,7 +661,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
                 job.FileVersion,
                 job.Category,
                 job.ExpectedBytes,
-                job.Extension);
+                job.Extension) { ExpectedUniqueId = job.ExpectedUniqueId, RequiresFileConfirmation = job.RequiresFileConfirmation };
             ExpectedBytes = job.ExpectedBytes;
             BytesReceived = job.BytesReceived;
             State = job.State;
@@ -653,6 +676,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
 
         public Guid? InstallContext { get; set; }
         public string? TargetModsPath { get; set; }
+        public string? ProfileId { get; set; }
 
         public NexusDownloadRequest Request { get; set; }
 
@@ -695,7 +719,10 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             Request.Extension)
         {
             InstallContext = InstallContext,
-            TargetModsPath = TargetModsPath
+            TargetModsPath = TargetModsPath,
+            ProfileId = ProfileId,
+            ExpectedUniqueId = Request.ExpectedUniqueId,
+            RequiresFileConfirmation = Request.RequiresFileConfirmation
         };
     }
 }

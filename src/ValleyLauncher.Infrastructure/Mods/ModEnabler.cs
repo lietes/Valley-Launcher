@@ -12,6 +12,14 @@ public sealed class ModEnabler : IModEnabler
     {
         error = null;
 
+        var relative = mod.RelativePath?.Trim();
+        if (string.IsNullOrEmpty(relative) || relative is "." or "./" or ".\\" ||
+            relative.StartsWith("..", StringComparison.Ordinal))
+        {
+            error = "不能直接启停 Mods 根目录，请将模组放入独立的子文件夹。";
+            return false;
+        }
+
         var folder = mod.FolderPath;
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
         {

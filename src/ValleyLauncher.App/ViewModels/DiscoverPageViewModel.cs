@@ -338,6 +338,8 @@ public sealed class DiscoverPageViewModel : PageViewModel
         set => _scrollOffset = value;
     }
 
+    internal Action? OnDownloadEnqueued { get; set; }
+
     /// <summary>Called by the shell whenever the page becomes current.</summary>
     public void OnNavigatedTo()
     {
@@ -404,10 +406,31 @@ public sealed class DiscoverPageViewModel : PageViewModel
         return ShowDetailAsync(link.ModId, link, automatic ? _queue.Target : null);
     }
 
-    public async Task OpenModAsync(long modId)
+    public async Task OpenModAsync(long modId, MissingModRowViewModel? recovery = null)
     {
+        _loaded = true;
         SearchText = modId.ToString();
-        await ShowDetailAsync(modId, null);
+        await ShowDetailAsync(modId, null, recovery: recovery);
+    }
+
+    public async Task SearchForTextAsync(string query)
+    {
+        if (_isDetailLoading)
+        {
+            ++_generation;
+            CancelLoad();
+            IsDetailLoading = false;
+        }
+
+        IsDetailVisible = false;
+        if (Detail is not null)
+        {
+            Detail.IsRevealed = false;
+        }
+
+        _loaded = true;
+        SearchText = query ?? string.Empty;
+        await SearchNowAsync();
     }
 
     private async Task SearchNowAsync()
@@ -519,9 +542,9 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
         try
         {
-            var result = await _catalog.GetModsAsync(
-                BuildCurrentQuery((page - 1) * PageSize),
-                cts.Token);
+            var query = BuildCurrentQuery((page - 1) * PageSize);
+            // 把首次 JSON 反射、系统代理探测与 HTTP 发送彻底移出 UI 线程，避免点开「发现模组」瞬间卡顿。
+            var result = await Task.Run(() => _catalog.GetModsAsync(query, cts.Token), cts.Token);
             if (generation != _generation)
             {
                 return;
@@ -679,7 +702,8 @@ public sealed class DiscoverPageViewModel : PageViewModel
         }
     }
 
-    private async Task ShowDetailAsync(long modId, NxmLink? ticket, DownloadTarget? automatic = null)
+    private async Task ShowDetailAsync(long modId, NxmLink? ticket, DownloadTarget? automatic = null,
+        MissingModRowViewModel? recovery = null)
     {
         var generation = ++_generation;
         CancelLoad();
@@ -688,7 +712,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
         // 详情缓存：同一模组再次打开直接复用上次的详情，不再请求 Nexus。
         // 带 ticket 的 nxm 请求必须重新取（下载票据随链接变化），不走缓存。
-        if (ticket is null && TryGetCachedDetail(modId, out var cached) && cached is not null)
+        if (ticket is null && recovery is null && TryGetCachedDetail(modId, out var cached) && cached is not null)
         {
             IsDetailLoading = false;
             RefreshDetail(cached);
@@ -707,8 +731,9 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
         try
         {
-            // 页面切换取消显示请求，不取消已经收到的独立下载意图。
-            var model = await _catalog.GetModAsync(modId, automatic is null ? cts.Token : CancellationToken.None);
+            // 页面切换取消显示请求，不取消已经收到的独立下载意图；请求与解析全在后台线程启动。
+            var token = automatic is null ? cts.Token : CancellationToken.None;
+            var model = await Task.Run(() => _catalog.GetModAsync(modId, token), token);
             if (model.ModId != modId) throw new InvalidDataException("返回的模组与请求不一致。");
             if (automatic is null && generation != _generation)
             {
@@ -731,13 +756,14 @@ public sealed class DiscoverPageViewModel : PageViewModel
                 CloseDetail,
                 _installDownload,
                 ticket,
-                _isAutoInstallEnabled, blocks);
+                _isAutoInstallEnabled, blocks, _images,
+                () => OnDownloadEnqueued?.Invoke(), recovery);
             if (automatic is not null && _isAutoInstallEnabled?.Invoke() == true)
                 await detail.TryAutoDownloadAsync(automatic);
             if (generation != _generation) return;
             RefreshDetail(detail);
             Detail = detail;
-            if (ticket is null)
+            if (ticket is null && recovery is null)
             {
                 RememberDetail(modId, detail);
             }

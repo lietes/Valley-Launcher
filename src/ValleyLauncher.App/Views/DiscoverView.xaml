@@ -12,13 +12,13 @@
     </DataTemplate>
 
     <DataTemplate x:Key="ModCard" DataType="{x:Type vm:ModCardViewModel}">
-      <Grid Margin="0,0,0,8" Cursor="Hand" MouseLeftButtonUp="OnCardClick">
+      <Grid x:Name="CardRoot" Margin="0,0,0,8" Cursor="Hand" MouseLeftButtonUp="OnCardClick">
         <Border Style="{StaticResource Card}" Padding="0" />
         <Border Margin="1" CornerRadius="9" Background="{DynamicResource HoverBrush}" Opacity="0"
-                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}"
+                behaviors:Motion.Lit="{Binding IsMouseOver, ElementName=CardRoot}"
                 IsHitTestVisible="False" />
-        <Border CornerRadius="10" BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1" Opacity="0"
-                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}"
+        <Border CornerRadius="10" BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1.2" Opacity="0"
+                behaviors:Motion.Lit="{Binding IsMouseOver, ElementName=CardRoot}"
                 IsHitTestVisible="False" />
         <Grid Margin="12">
           <Grid.ColumnDefinitions>
@@ -33,7 +33,9 @@
               <TextBlock Text="NEXUS" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
                          Foreground="{DynamicResource TextTertiaryBrush}" />
               <Image Source="{Binding Cover}" Stretch="UniformToFill" Opacity="0"
+                     RenderTransformOrigin="0.5,0.5"
                      behaviors:Motion.Lit="{Binding HasCover}"
+                     behaviors:Motion.HoverZoom="{Binding IsMouseOver, ElementName=CardRoot}"
                      Visibility="{Binding HasCover, Converter={StaticResource BoolToVisibility}}" />
             </Grid>
           </Border>
@@ -82,18 +84,19 @@
     </Grid.RowDefinitions>
 
     <!-- 页头 -->
-    <Grid Grid.Row="0" Margin="34,26,42,12"
+    <Grid Grid.Row="0" Margin="34,26,42,20"
           Visibility="{Binding IsListVisible, Converter={StaticResource BoolToVisibility}}">
       <StackPanel>
-        <TextBlock Text="NEXUS MODS" Style="{StaticResource Eyebrow}" />
-        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" Margin="0,6,0,0" />
-        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Secondary}" Margin="0,6,0,0" />
+        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource PageSubtitle}" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-        <Button Content="打开设置" Style="{StaticResource SecondaryButton}" Height="32" Padding="12,0"
-                Margin="0,0,8,0" Command="{Binding OpenSettingsCommand}" />
-        <Button Content="刷新" Style="{StaticResource SecondaryButton}" Height="32" Padding="12,0"
-                Command="{Binding RefreshCommand}" />
+        <Button Content="&#xE713;" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="14"
+                Margin="0,0,4,0" Command="{Binding OpenSettingsCommand}"
+                ToolTip="Nexus 账户与下载设置" AutomationProperties.Name="Nexus 账户与下载设置" />
+        <Button Content="&#xE72C;" Style="{StaticResource IconButton}" Width="30" Height="30" FontSize="14"
+                behaviors:Motion.SpinOnClick="True" Command="{Binding RefreshCommand}"
+                ToolTip="刷新列表" AutomationProperties.Name="刷新列表" />
       </StackPanel>
     </Grid>
 
@@ -116,11 +119,14 @@
 
         <Grid Width="320">
           <TextBox x:Name="SearchBox" Style="{StaticResource PathBox}" Height="34"
-                   VerticalContentAlignment="Center" Padding="10,0"
+                   VerticalContentAlignment="Center" Padding="30,0,10,0"
                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                    KeyDown="OnSearchKeyDown" />
+          <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" IsHitTestVisible="False"
+                     Margin="11,0,0,0" VerticalAlignment="Center"
+                     Foreground="{DynamicResource TextTertiaryBrush}" />
           <TextBlock x:Name="SearchHint" Text="搜索模组，或粘贴尾号/模组链接" IsHitTestVisible="False"
-                     Margin="28,0,0,0" VerticalAlignment="Center" FontSize="13"
+                     Margin="30,0,0,0" VerticalAlignment="Center" FontSize="13"
                      Foreground="{DynamicResource TextTertiaryBrush}">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
@@ -198,7 +204,6 @@
                  ScrollViewer.ScrollChanged="OnListScrollChanged" />
 
         <StackPanel Style="{StaticResource LoadingIndicator}"
-                    behaviors:Motion.Reveal="True"
                     Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}">
           <Ellipse Style="{StaticResource Spinner}" />
           <TextBlock Text="加载中" Style="{StaticResource LoadingText}" Margin="8,0,0,0" />
@@ -215,7 +220,7 @@
         </Border>
       </Grid>
 
-      <!-- 分页：整页缓存，页码直达 -->
+      <!-- 分页：整页缓存，页码直达（右侧留出贴边半隐藏下载耳标的安全距离） -->
       <Grid Grid.Row="3" Margin="0,8,0,10">
         <Grid.Resources>
           <Style x:Key="PageButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -225,9 +230,10 @@
             <Setter Property="Margin" Value="2,0" />
             <Style.Triggers>
               <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                <Setter Property="Background" Value="{DynamicResource AccentWeakBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
               </DataTrigger>
               <DataTrigger Binding="{Binding IsEllipsis}" Value="True">
                 <Setter Property="IsEnabled" Value="False" />
@@ -279,10 +285,11 @@
     <Grid Grid.RowSpan="2"
           behaviors:Motion.Reveal="True"
           Visibility="{Binding IsDetailLoading, Converter={StaticResource BoolToVisibility}}">
-      <Border Padding="34,24,42,10" VerticalAlignment="Top">
+      <Border Padding="34,20,42,10" VerticalAlignment="Top">
         <StackPanel Orientation="Horizontal">
-          <Button Content="← 返回结果" Style="{StaticResource SecondaryButton}" Height="32"
-                  Padding="12,0" Command="{Binding BackCommand}" />
+          <Button Content="&#xE72B;" Style="{StaticResource IconButton}" Width="32" Height="32" FontSize="15"
+                  ToolTip="返回结果" AutomationProperties.Name="返回结果"
+                  Command="{Binding BackCommand}" />
         </StackPanel>
       </Border>
       <StackPanel Style="{StaticResource LoadingIndicator}">

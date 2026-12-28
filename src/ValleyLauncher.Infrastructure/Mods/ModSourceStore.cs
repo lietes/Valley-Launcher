@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ValleyLauncher.Infrastructure.Storage;
 using ValleyLauncher.Core.Mods;
 
 namespace ValleyLauncher.Infrastructure.Mods;
@@ -15,23 +16,26 @@ public sealed class ModSourceStore : IModSourceStore
     };
 
     private readonly object _sync = new();
-    private readonly string _filePath;
+    private readonly GuardedJsonFile<FileModel> _json;
+    private readonly Dictionary<string, ModSourceRecord> _pending = new(StringComparer.OrdinalIgnoreCase);
 
     public ModSourceStore(string filePath)
     {
-        _filePath = filePath;
+        FilePath = filePath;
+        _json = new(filePath, JsonOptions, model =>
+        {
+            if (model.Version != 1 || model.Records is null ||
+                model.Records.Any(r => r is null || string.IsNullOrWhiteSpace(r.UniqueId)))
+                throw new JsonException("不支持的来源记录版本或格式。");
+        });
     }
 
-    public string FilePath => _filePath;
-
+    public string FilePath { get; }
     public string? LastError { get; private set; }
 
     public IReadOnlyList<ModSourceRecord> Load()
     {
-        lock (_sync)
-        {
-            return LoadCore();
-        }
+        lock (_sync) return MergePending();
     }
 
     public void Record(IEnumerable<ModSourceRecord> records)
@@ -39,96 +43,42 @@ public sealed class ModSourceStore : IModSourceStore
         ArgumentNullException.ThrowIfNull(records);
         lock (_sync)
         {
-            var stored = LoadCore().ToList();
             foreach (var record in records)
             {
                 if (string.IsNullOrWhiteSpace(record.UniqueId) || string.IsNullOrWhiteSpace(record.TargetFolder))
-                {
                     continue;
-                }
-
-                var index = stored.FindIndex(item =>
-                    string.Equals(item.UniqueId, record.UniqueId, StringComparison.OrdinalIgnoreCase));
-                if (index >= 0)
-                {
-                    stored[index] = record;
-                }
-                else
-                {
-                    stored.Add(record);
-                }
+                if (_pending.TryGetValue(record.UniqueId, out var pending) && pending.InstalledAt > record.InstalledAt)
+                    continue;
+                _pending[record.UniqueId] = record;
             }
-
-            if (stored.Count > MaxRecords)
-            {
-                stored = stored.OrderByDescending(item => item.InstalledAt).Take(MaxRecords).ToList();
-            }
-
-            SaveCore(stored);
+            MergePending();
         }
     }
 
-    public ModSourceRecord? Find(string? uniqueId)
+    public ModSourceRecord? Find(string? uniqueId) => string.IsNullOrWhiteSpace(uniqueId) ? null :
+        Load().FirstOrDefault(item => string.Equals(item.UniqueId, uniqueId, StringComparison.OrdinalIgnoreCase));
+
+    private IReadOnlyList<ModSourceRecord> MergePending()
     {
-        if (string.IsNullOrWhiteSpace(uniqueId))
-        {
-            return null;
-        }
+        var disk = _json.Read()?.Records ?? [];
+        LastError = _json.LastError;
+        if (_pending.Count == 0) return disk;
+        if (LastError is not null) return _pending.Values.OrderByDescending(r => r.InstalledAt).ToList();
 
-        lock (_sync)
+        // 按 ID 化解冲突。仅丢弃已保存或被更新的磁盘记录取代的待写项，其余项写成功后再清空。
+        foreach (var old in disk)
         {
-            return LoadCore().FirstOrDefault(item =>
-                string.Equals(item.UniqueId, uniqueId, StringComparison.OrdinalIgnoreCase));
+            if (_pending.TryGetValue(old.UniqueId, out var next) &&
+                (old == next || old.InstalledAt > next.InstalledAt))
+                _pending.Remove(old.UniqueId);
         }
+        if (_pending.Count == 0) return disk;
+        var merged = disk.Where(r => !_pending.ContainsKey(r.UniqueId)).Concat(_pending.Values)
+            .OrderByDescending(r => r.InstalledAt).Take(MaxRecords).ToList();
+        if (_json.Write(new FileModel(1, merged))) _pending.Clear();
+        LastError = _json.LastError;
+        return merged;
     }
 
-    private List<ModSourceRecord> LoadCore()
-    {
-        LastError = null;
-        try
-        {
-            if (!File.Exists(_filePath))
-            {
-                return [];
-            }
-
-            var json = File.ReadAllText(_filePath);
-            var model = JsonSerializer.Deserialize<FileModel>(json, JsonOptions);
-            return model?.Records ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            LastError = "读取模组来源记录失败：" + ex.Message;
-            return [];
-        }
-    }
-
-    private void SaveCore(List<ModSourceRecord> records)
-    {
-        LastError = null;
-        try
-        {
-            var directory = Path.GetDirectoryName(_filePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var json = JsonSerializer.Serialize(new FileModel { Records = records }, JsonOptions);
-            var temp = _filePath + ".tmp";
-            File.WriteAllText(temp, json);
-            File.Move(temp, _filePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LastError = "保存模组来源记录失败：" + ex.Message;
-        }
-    }
-
-    private sealed class FileModel
-    {
-        public int Version { get; set; } = 1;
-
-        public List<ModSourceRecord> Records { get; set; } = [];
-    }
+    private sealed record FileModel(int Version, List<ModSourceRecord> Records);
 }

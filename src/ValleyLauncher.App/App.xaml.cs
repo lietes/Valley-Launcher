@@ -23,17 +23,27 @@ public partial class App : Application
     private bool _started;
     private static int _fatalHandled;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
+        long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Behaviors.Motion.InitializeFrameRate();
         base.OnStartup(e);
 
         DispatcherUnhandledException += (_, args) =>
         {
+            _intro?.Dispose();
             Fatal(args.Exception);
             args.Handled = true;
             Shutdown(1);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Fatal(args.ExceptionObject as Exception);
+        Exit += (_, _) =>
+        {
+            _intro?.Dispose();
+            _bridge?.Dispose();
+            _nexus?.Dispose();
+        };
 
         try
         {
@@ -47,67 +57,84 @@ public partial class App : Application
                 return;
             }
 
+            // 开场期间也接收来自浏览器的链接，主窗口就绪后按顺序处理。
+            var pendingLinks = new Queue<string>();
+            if (startupLink is not null) pendingLinks.Enqueue(startupLink);
+            Action<string> receiveLink = pendingLinks.Enqueue;
+            _bridge = InstanceBridge.Start(link => Dispatcher.InvokeAsync(() => receiveLink(link)).Task);
+
             var store = new SettingsStore();
-            var settings = store.Load();
+            var settings = await Task.Run(store.Load);
+            StartStartupIntro(e.Args, settings.StartupIntro, settings.DebugMode);
+
+            // 对已知有效的目录提前只读扫描，和主题及下载服务的初始化并行。
+            // 首次发现游戏、旧方案目录绑定、设置读取失败的处理仍由原有流程负责。
+            var locator = new GameLocator();
+            var scanner = new ModScanner();
+            var knownPath = settings.GamePath;
+            var scan = store.ReadError is null && !string.IsNullOrWhiteSpace(knownPath)
+                ? Task.Run(() =>
+                {
+                    var game = locator.Inspect(knownPath);
+                    return game.IsValid && game.ModsPath is not null
+                        ? scanner.Scan(game.ModsPath, smapiVersion: game.SmapiVersion)
+                        : null;
+                })
+                : null;
 
             var theme = new ThemeManager(this, settings);
             theme.Apply();
 
-            var scanner = new ModScanner();
             var enabler = new ModEnabler();
             var dataDirectory = Path.GetDirectoryName(store.FilePath)!;
             var profiles = new ProfileService(dataDirectory, enabler);
             var launcher = new GameLauncher(dataDirectory);
 
             _nexus = NexusServices.Create(settings, dataDirectory);
-            EnsureProtocolRegistered(settings, store, _nexus);
+            if (store.ReadError is null) EnsureProtocolRegistered(settings, store, _nexus);
 
+            var initialScan = scan is null ? null : await scan;
             var shell = new ShellViewModel(
-                settings, theme, store, new GameLocator(), scanner, enabler, new ModInstaller(scanner), profiles, launcher, _nexus);
+                settings, theme, store, locator, scanner, enabler, new ModInstaller(scanner), profiles, launcher,
+                _nexus, new ModDeleter(), initialScan);
             var window = new MainWindow(shell);
+            MainWindow = window;
             shell.TasksPage.InstallDownloadAsync = job =>
-                Task.FromResult(InstallFlow.RunDownload(window, shell.ModsPage, _nexus.Sources, job));
+                InstallFlow.RunDownloadAsync(window, shell.ModsPage, _nexus.Sources, job);
             shell.TasksPage.AutoInstallDownloadAsync = job =>
-                Task.FromResult(InstallFlow.RunDownloadAutomatically(shell.ModsPage, _nexus.Sources, job));
-            Exit += (_, _) =>
+                InstallFlow.RunDownloadAutomaticallyAsync(shell.ModsPage, _nexus.Sources, job);
+            AttachIntroControls(window, shell);
+            await PresentAsync(window);
+            if (!window.IsVisible)
             {
-                _bridge?.Dispose();
-                _nexus.Dispose();
-            };
-
-            window.Show();
+                Shutdown();
+                return;
+            }
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
             _started = true;
+            _diagnostics?.SetReadyTime(System.Diagnostics.Stopwatch.GetElapsedTime(startedAt));
+            if (store.ReadError is { } readError)
+                MessageBox.Show(window, readError + "\n正在使用临时设置。请检查设置文件或 .bak 备份，恢复后重新启动。",
+                    "设置未加载", MessageBoxButton.OK, MessageBoxImage.Warning);
             shell.BringToFrontRequested += () => BringToForeground(window);
 
-            _bridge = InstanceBridge.Start(link =>
+            receiveLink = link =>
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                _intro?.Skip();
+                if (shell.NxmBringToFront)
                 {
-                    if (shell.NxmBringToFront)
-                    {
-                        BringToForeground(window);
-                    }
-
-                    Deliver(link, shell);
-                }));
-                return Task.CompletedTask;
-            });
-
-            if (startupLink is not null)
+                    BringToForeground(window);
+                }
+                Deliver(link, shell);
+            };
+            while (pendingLinks.TryDequeue(out var link))
             {
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (shell.NxmBringToFront)
-                    {
-                        BringToForeground(window);
-                    }
-
-                    Deliver(startupLink, shell);
-                }));
+                receiveLink(link);
             }
         }
         catch (Exception ex)
         {
+            _intro?.Dispose();
             Fatal(ex);
             Shutdown(1);
         }

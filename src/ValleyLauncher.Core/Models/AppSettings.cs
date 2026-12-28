@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ValleyLauncher.Core.Theming;
 
 namespace ValleyLauncher.Core.Models;
@@ -10,16 +11,35 @@ public sealed class AppSettings
     public string? ModsPath { get; set; }
 
     // ── 外观（四个维度互相正交）────────────────────────────
-    public LayoutKind Layout { get; set; } = LayoutKind.Window;
-    public PaletteKind Palette { get; set; } = PaletteKind.Pine;
+    public LayoutKind Layout { get; set; } = LayoutKind.Journal;
+    public PaletteKind Palette { get; set; } = PaletteKind.Autumn;
     public AppearanceMode Theme { get; set; } = AppearanceMode.Light;
-    public BackgroundMode Background { get; set; } = BackgroundMode.Image;
+    public BackgroundMode Background { get; set; } = BackgroundMode.Solid;
 
     /// <summary>
     /// 经典侧边栏排版：「当前方案」选择器和「工作空间」标签放回左侧栏（默认关闭，
-    /// 关闭时方案选择器在「我的模组」标题右边）。只影响「山谷手册」布局。
+    /// 关闭时方案选择器在「我的模组」标题右边）。只影响「默认」布局。
     /// </summary>
     public bool ClassicSidebar { get; set; }
+
+    /// <summary>允许本窗口使用动画与性能调试工具。实时采样按需开启，不跨会话保留。</summary>
+    public bool DebugMode { get; set; }
+
+    public const IntroStyle DefaultStartupIntro = IntroStyle.Circle;
+    private IntroStyle? _startupIntro;
+    public IntroStyle StartupIntro
+    {
+        get => _startupIntro ?? DefaultStartupIntro;
+        set => _startupIntro = Enum.IsDefined(value) ? value : DefaultStartupIntro;
+    }
+
+    // 旧预览只有开关。新字段优先，后续保存只写 startupIntro。
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowStartupIntro
+    {
+        get => null;
+        set { if (value == false) _startupIntro ??= IntroStyle.Off; }
+    }
 
     // ── 下载与协议（第二阶段）──────────────────────────────
     /// <summary>下载文件保存目录；为空时使用用户下载目录下的 ValleyLauncher。</summary>

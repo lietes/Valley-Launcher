@@ -11,8 +11,14 @@ public static class ThemeRegistry
 {
     private const string PackRoot = "pack://application:,,,/ValleyLauncher.App;component/Themes/";
 
+    public static bool IsPaletteAvailable(PaletteKind palette) =>
+        palette is PaletteKind.Autumn or PaletteKind.Mono;
+
+    public static PaletteKind NormalizePalette(PaletteKind palette) =>
+        IsPaletteAvailable(palette) ? palette : PaletteKind.Autumn;
+
     public static Uri PaletteUri(PaletteKind palette, bool dark) =>
-        new($"{PackRoot}Palette.{palette}.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute);
+        new($"{PackRoot}Palette.{NormalizePalette(palette)}.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute);
 
     public static Uri MetricsUri(LayoutKind layout) =>
         new($"{PackRoot}Metrics.{layout}.xaml", UriKind.Absolute);

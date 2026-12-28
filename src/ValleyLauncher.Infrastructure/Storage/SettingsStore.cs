@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ValleyLauncher.Core.Models;
+using ValleyLauncher.Core.Theming;
 
 namespace ValleyLauncher.Infrastructure.Storage;
 
@@ -14,22 +16,31 @@ public sealed class SettingsStore
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
-        // 允许 "pine" / "light" 这样的字符串枚举，手写或旧版设置文件不会把整份设置读废。
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        // 兼容旧版枚举名（Window / Pine / Field / Plain / Sage）与新版（Journal / Page / Autumn / Mono）。
+        Converters =
+        {
+            new LayoutKindCompatConverter(),
+            new PaletteKindCompatConverter(),
+            new IntroStyleConverter(),
+            new JsonStringEnumConverter(),
+        },
     };
 
     private readonly string _directory;
     private readonly string _file;
+    private readonly GuardedJsonFile<AppSettings> _json;
+    public string? ReadError => _json.ReadError;
 
     /// <summary>便携模式：把这个环境变量指向一个目录，设置就写到那儿而不是 %APPDATA%。</summary>
     public const string DataDirectoryVariable = "VALLEYLAUNCHER_DATA";
 
     public SettingsStore(string? directory = null)
     {
-        var resolved = ResolveDataDirectory(out var note);
-        _directory = directory ?? resolved;
-        LastError = directory is null ? note : null;
+        string? note = null;
+        _directory = directory ?? ResolveDataDirectory(out note);
+        LastError = note;
         _file = Path.Combine(_directory, "settings.json");
+        _json = new(_file, Options);
     }
 
     public string FilePath => _file;
@@ -88,47 +99,90 @@ public sealed class SettingsStore
 
     public AppSettings Load()
     {
-        try
-        {
-            if (!File.Exists(_file))
-            {
-                return new AppSettings();
-            }
-
-            var json = File.ReadAllText(_file);
-            return JsonSerializer.Deserialize<AppSettings>(json, Options) ?? new AppSettings();
-        }
-        catch (Exception)
-        {
-            // 设置文件坏了不该让程序打不开：退回默认值，下次保存时覆盖。
-            return new AppSettings();
-        }
+        var settings = _json.Read();
+        LastError = _json.LastError;
+        if (ReadError is null) return settings ?? new AppSettings();
+        // 设置不可读时，不按默认值注册协议或执行自动安装。
+        return new AppSettings { NxmProtocolEnabled = false, NxmAutoInstall = false, NxmBringToFront = false };
     }
 
-    /// <summary>写设置；失败只记 <see cref="LastError"/>，不影响界面继续用。</summary>
     public void Save(AppSettings settings)
     {
-        try
-        {
-            System.IO.Directory.CreateDirectory(_directory);
-            var json = JsonSerializer.Serialize(settings, Options);
-            var temp = _file + ".tmp";
+        _json.Write(settings);
+        LastError = _json.LastError;
+    }
 
-            File.WriteAllText(temp, json);
-            if (File.Exists(_file))
+    private sealed class IntroStyleConverter : JsonConverter<IntroStyle>
+    {
+        public override IntroStyle Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String &&
+                Enum.TryParse<IntroStyle>(reader.GetString(), true, out var style) && Enum.IsDefined(style))
+                return style;
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int index)
+                && Enum.IsDefined((IntroStyle)index)) return (IntroStyle)index;
+            reader.Skip();
+            return AppSettings.DefaultStartupIntro;
+        }
+
+        public override void Write(Utf8JsonWriter writer, IntroStyle value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString());
+    }
+
+    private sealed class LayoutKindCompatConverter : JsonConverter<LayoutKind>
+    {
+        public override LayoutKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
             {
-                File.Replace(temp, _file, null);
-            }
-            else
-            {
-                File.Move(temp, _file);
+                var value = reader.GetString()?.Trim();
+                if (string.Equals(value, "Page", StringComparison.OrdinalIgnoreCase))
+                {
+                    return LayoutKind.Page;
+                }
+
+                // "Journal" / "Default" / 已移除的 "Window" 以及未知值均安全回退到默认布局。
+                return LayoutKind.Journal;
             }
 
-            LastError = null;
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var num))
+            {
+                return num == (int)LayoutKind.Page ? LayoutKind.Page : LayoutKind.Journal;
+            }
+
+            return LayoutKind.Journal;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        public override void Write(Utf8JsonWriter writer, LayoutKind value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString());
+    }
+
+    private sealed class PaletteKindCompatConverter : JsonConverter<PaletteKind>
+    {
+        public override PaletteKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            LastError = $"设置写不进 {_directory}：{ex.Message}";
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                var value = reader.GetString()?.Trim();
+                if (string.Equals(value, "Mono", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value, "Plain", StringComparison.OrdinalIgnoreCase))
+                {
+                    return PaletteKind.Mono;
+                }
+
+                // "Autumn" / 旧版 "Field" / 已移除的 "Pine"、"Sage" 以及尚未启用的春/夏/冬均安全落回默认「秋」。
+                return PaletteKind.Autumn;
+            }
+
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var num))
+            {
+                return num == (int)PaletteKind.Mono ? PaletteKind.Mono : PaletteKind.Autumn;
+            }
+
+            return PaletteKind.Autumn;
         }
+
+        public override void Write(Utf8JsonWriter writer, PaletteKind value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString());
     }
 }

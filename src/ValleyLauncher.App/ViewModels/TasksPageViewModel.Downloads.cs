@@ -31,10 +31,35 @@ public sealed partial class TasksPageViewModel
 
     private Guid _installContext = Guid.NewGuid();
 
+    private string? _profileId;
+
+    internal void SetTargetProfile(string? id)
+    {
+        _profileId = id;
+        if (_queue is not null)
+            _queue.Target = new DownloadTarget(_installContext, _settings.ModsPath, id);
+    }
+
     internal void InvalidateInstallContext()
     {
         _installContext = Guid.NewGuid();
-        if (_queue is not null) _queue.Target = new DownloadTarget(_installContext, _settings.ModsPath);
+        SetTargetProfile(null);
+    }
+
+    internal string? AutoInstallBlockReason(DownloadJob job)
+    {
+        if (!_settings.NxmAutoInstall) return "已关闭自动安装，请手动安装。";
+        return DownloadTargetWarning(job) ?? (job.RequiresFileConfirmation ? "下载的文件和原记录不一致，请核对变体后手动安装。" : null);
+    }
+
+    internal string? DownloadTargetWarning(DownloadJob job)
+    {
+        if (job.InstallContext != _installContext ||
+            !string.Equals(job.TargetModsPath, _settings.ModsPath, StringComparison.OrdinalIgnoreCase))
+            return "游戏目录或会话已切换，请核对安装目录后手动安装。";
+        if (string.IsNullOrEmpty(job.ProfileId) || job.ProfileId != _profileId)
+            return "下载时的方案已切换或无法确认。文件已保留，请核对当前方案后手动安装。";
+        return null;
     }
 
     public void AttachDownloads(IDownloadQueue queue)
@@ -46,9 +71,10 @@ public sealed partial class TasksPageViewModel
         _ = InitializeQueueAsync();
     }
 
-    public void OnNavigatedTo()
+    public void OnNavigatedTo(bool asyncIo = false)
     {
-        Refresh();
+        if (asyncIo) _ = RefreshAsync();
+        else Refresh();
         OnQueueChanged(refreshUnchangedRows: true);
     }
 
@@ -102,6 +128,8 @@ public sealed partial class TasksPageViewModel
         }));
     }
 
+    private string? _lastQueueWarning;
+
     private void OnQueueChanged(bool refreshUnchangedRows = false)
     {
         var previousCount = BadgeCount;
@@ -137,10 +165,28 @@ public sealed partial class TasksPageViewModel
         Raise(nameof(IsQueueEmpty));
         Raise(nameof(QueueSummaryText));
         _clearHistory?.RaiseCanExecuteChanged();
+        _cancel?.RaiseCanExecuteChanged();
+        _retry?.RaiseCanExecuteChanged();
+        _remove?.RaiseCanExecuteChanged();
+        _install?.RaiseCanExecuteChanged();
+        _openFile?.RaiseCanExecuteChanged();
+        _openLocation?.RaiseCanExecuteChanged();
+        _openWebsite?.RaiseCanExecuteChanged();
 
         foreach (var row in pending)
         {
             TryAutoInstall(row);
+        }
+        if (_queue?.PersistenceError is { } reason)
+        {
+            _lastQueueWarning = reason + " 队列变更暂时只保留在本次会话中。";
+            QueueMessage = _lastQueueWarning;
+            QueueMessageIsError = true;
+        }
+        else if (_lastQueueWarning is not null && QueueMessage == _lastQueueWarning)
+        {
+            _lastQueueWarning = null;
+            ClearQueueMessage();
         }
     }
 
@@ -254,6 +300,7 @@ public sealed partial class TasksPageViewModel
     private void OnMessageTimeout(object? sender, EventArgs e)
     {
         _messageTimer?.Stop();
+        if (_queue?.PersistenceError is not null && QueueMessage == _lastQueueWarning) return;
         QueueMessage = null;
         QueueMessageIsError = false;
     }
@@ -373,11 +420,8 @@ public sealed partial class TasksPageViewModel
         {
             _queue.MarkInstalling(job.Id);
             await Dispatcher.Yield(DispatcherPriority.Background);
-            if (!_settings.NxmAutoInstall || job.InstallContext != _installContext ||
-                !string.Equals(job.TargetModsPath, _settings.ModsPath, StringComparison.OrdinalIgnoreCase))
+            if (AutoInstallBlockReason(job) is { } note)
             {
-                var note = !_settings.NxmAutoInstall ? "已关闭自动安装，请手动安装。"
-                    : "游戏目录或会话已切换，请核对安装目录后手动安装。";
                 _queue.MarkInstalled(job.Id, false, note);
                 QueueMessage = note;
                 return;

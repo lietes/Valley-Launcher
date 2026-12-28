@@ -27,20 +27,67 @@ public partial class ProfileMenu : Popup
         HorizontalOffset = -6;
         MaxHeight = Math.Min(490, SystemParameters.WorkArea.Height - 30);
         Button? selected = null;
+        var canDeleteInactive = vm.Profiles.Count > 1;
         foreach (var profile in vm.Profiles)
         {
             var active = profile.Id == vm.ActiveProfile?.Id;
             var dirty = active && vm.HasProfileChanges;
-            var item = Add(profile.Name, () => vm.ActivateProfile(profile),
-                dirty ? "未保存" : $"{profile.Enabled.Count} 个", warning: dirty, immediateClose: vm.HasProfileChanges);
-            item.ToolTip = $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组";
-            if (!active) continue;
-            item.Tag = "active";
-            selected = item;
-            AutomationProperties.SetName(item, $"当前方案 {profile.Name}");
+            var missingCount = vm.GetMissingModIds(profile).Count;
+            var rightText = (dirty, missingCount > 0) switch
+            {
+                (true, true) => $"未保存 · 缺 {missingCount} 个",
+                (true, false) => "未保存",
+                (false, true) => $"缺 {missingCount} 个",
+                _ => $"{profile.Enabled.Count} 个"
+            };
+            var item = CreateOption(profile.Name, () => vm.ActivateProfile(profile),
+                rightText, warning: dirty || missingCount > 0, immediateClose: vm.HasProfileChanges);
+            item.ToolTip = missingCount > 0
+                ? $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组（{missingCount} 个未找到）"
+                : $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组";
+
+            if (active)
+            {
+                item.Tag = "active";
+                selected = item;
+                AutomationProperties.SetName(item, $"当前方案 {profile.Name}");
+                Options.Children.Add(item);
+            }
+            else if (canDeleteInactive)
+            {
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                Grid.SetColumn(item, 0);
+                row.Children.Add(item);
+
+                var targetProfile = profile;
+                var del = new Button
+                {
+                    Content = "\uE74D",
+                    Style = (Style)Resources["RowDeleteButton"],
+                    ToolTip = "删除方案"
+                };
+                AutomationProperties.SetName(del, $"删除方案 {targetProfile.Name}");
+                del.Click += (_, _) =>
+                {
+                    IsOpen = false;
+                    _anchor.Focus();
+                    vm.DeleteProfile(targetProfile);
+                };
+                Grid.SetColumn(del, 1);
+                row.Children.Add(del);
+                Options.Children.Add(row);
+            }
+            else
+            {
+                Options.Children.Add(item);
+            }
         }
 
         Options.Children.Add(new Separator());
+        if (vm.HasMissingProfileMods)
+            Add("查看未找到的模组…", vm.OpenMissingModsView, $"{vm.MissingProfileModCount} 个", warning: true);
         Add("新建方案…", () => vm.NewProfileCommand.Execute(null), immediateClose: true);
         if (vm.HasProfileChanges)
             Add("保存当前开关", () => vm.CaptureProfileCommand.Execute(null), vm.CurrentPage == vm.ModsPage ? "Ctrl+S" : null);
@@ -139,6 +186,13 @@ public partial class ProfileMenu : Popup
 
     private Button Add(string title, Action action, string? right = null, bool warning = false, bool immediateClose = false)
     {
+        var item = CreateOption(title, action, right, warning, immediateClose);
+        Options.Children.Add(item);
+        return item;
+    }
+
+    private Button CreateOption(string title, Action action, string? right = null, bool warning = false, bool immediateClose = false)
+    {
         var label = new DockPanel();
         if (right is not null)
         {
@@ -158,7 +212,6 @@ public partial class ProfileMenu : Popup
             _anchor.Focus();
             action();
         };
-        Options.Children.Add(item);
         return item;
     }
 

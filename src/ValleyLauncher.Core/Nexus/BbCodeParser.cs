@@ -336,7 +336,7 @@ public static partial class BbCodeParser
             }
         }
 
-        private List<BbcInline> ParseInlines(string source, int inlineDepth)
+        private List<BbcInline> ParseInlines(string source, int inlineDepth, bool insideLink = false)
         {
             var result = new List<BbcInline>();
             var buffer = new StringBuilder();
@@ -353,12 +353,13 @@ public static partial class BbCodeParser
                 var current = source[index];
                 if (current == '[' && TryReadTag(source, index, out var tag))
                 {
-                    var name = tag.Name.ToLowerInvariant();
-                    if (tag.Closing)
+                    if (inlineDepth >= MaxDepth || tag.Closing)
                     {
                         index = tag.End;
                         continue;
                     }
+
+                    var name = tag.Name.ToLowerInvariant();
 
                     switch (name)
                     {
@@ -368,7 +369,7 @@ public static partial class BbCodeParser
                         case "s":
                         {
                             var inner = ReadInlineUntil(source, tag.End, name, out var after);
-                            var children = ParseInlines(inner, inlineDepth + 1);
+                            var children = ParseInlines(inner, inlineDepth + 1, insideLink);
                             FlushInlineText(result, buffer);
                             result.Add(name switch
                             {
@@ -385,9 +386,9 @@ public static partial class BbCodeParser
                         {
                             var inner = ReadInlineUntil(source, tag.End, "url", out var after);
                             var target = string.IsNullOrWhiteSpace(tag.Value) ? inner.Trim() : tag.Value!.Trim();
-                            var children = ParseInlines(inner, inlineDepth + 1);
+                            var children = ParseInlines(inner, inlineDepth + 1, insideLink: true);
                             FlushInlineText(result, buffer);
-                            if (IsSafeUrl(target, out _))
+                            if (!insideLink && IsSafeUrl(target, out _))
                             {
                                 result.Add(new BbcLink(target, children));
                             }
@@ -429,7 +430,7 @@ public static partial class BbCodeParser
                         {
                             var inner = ReadInlineUntil(source, tag.End, name, out var after);
                             FlushInlineText(result, buffer);
-                            result.AddRange(ParseInlines(inner, inlineDepth + 1));
+                            result.AddRange(ParseInlines(inner, inlineDepth + 1, insideLink));
                             index = after;
                             continue;
                         }

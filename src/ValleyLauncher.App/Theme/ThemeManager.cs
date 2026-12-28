@@ -37,6 +37,7 @@ public sealed class ThemeManager : IThemeApplier
             _ => IsSystemDark(),
         };
 
+        Settings.Palette = ThemeRegistry.NormalizePalette(Settings.Palette);
         var dicts = _app.Resources.MergedDictionaries;
         dicts.Clear();
 
@@ -47,12 +48,6 @@ public sealed class ThemeManager : IThemeApplier
         if (Settings.Layout == LayoutKind.Journal)
         {
             dicts.Add(new ResourceDictionary { Source = ThemeRegistry.JournalStylesUri });
-        }
-
-        var overrides = BuildOverrides();
-        if (overrides is not null)
-        {
-            dicts.Add(overrides);
         }
 
         ApplyBackdrop();
@@ -83,12 +78,14 @@ public sealed class ThemeManager : IThemeApplier
         image.EndInit();
         image.Freeze();
 
-        res["ContentBackdropBrush"] = new ImageBrush(image)
+        var backdrop = new ImageBrush(image)
         {
             Stretch = Stretch.UniformToFill,
             AlignmentY = AlignmentY.Center,
             Opacity = IsDark ? 0.5 : 1.0,
         };
+        backdrop.Freeze();
+        res["ContentBackdropBrush"] = backdrop;
 
         // 纸面透出 16% 的图，正文靠 SurfaceBrush 的深色文字保证可读。
         if (res["SurfaceBrush"] is SolidColorBrush surface)
@@ -99,29 +96,6 @@ public sealed class ThemeManager : IThemeApplier
             res["PaperBackdropBrush"] = paper;
         }
     }
-
-    /// <summary>
-    /// 跨维度修正：只有「窗格布局 + 田野配色」需要把外框调深一档，
-    /// 否则浅黄外框和浅黄纸面糊在一起。其它组合一律不做特判。
-    /// </summary>
-    private ResourceDictionary? BuildOverrides()
-    {
-        if (Settings.Layout != LayoutKind.Window || Settings.Palette != PaletteKind.Field)
-        {
-            return null;
-        }
-
-        var fake = Parse(IsDark ? "#100E08" : "#F2E59A");
-        var alt = Parse(IsDark ? "#17150D" : "#EADD8C");
-
-        return new ResourceDictionary
-        {
-            { "FrameBrush", new SolidColorBrush(fake) },
-            { "FrameAltBrush", new SolidColorBrush(alt) },
-        };
-    }
-
-    private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex)!;
 
     private static bool IsSystemDark()
     {

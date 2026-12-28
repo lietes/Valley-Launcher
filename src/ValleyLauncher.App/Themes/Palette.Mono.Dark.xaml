@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- 色板：Mono / Dark。暗色明度逐级抬升：Frame < Surface < SurfaceAlt < SurfaceAlt2。 -->
+  <SolidColorBrush x:Key="FrameBrush" Color="#171716" />
+  <SolidColorBrush x:Key="FrameAltBrush" Color="#20201E" />
+  <SolidColorBrush x:Key="OnFrameBrush" Color="#ECECEA" />
+  <SolidColorBrush x:Key="OnFrameSecondaryBrush" Color="#B2B2AC" />
+  <SolidColorBrush x:Key="OnFrameTertiaryBrush" Color="#8D8D87" />
+  <SolidColorBrush x:Key="OnFrameLineBrush" Color="#2C2C29" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#1E1E1D" />
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#262624" />
+  <SolidColorBrush x:Key="SurfaceAlt2Brush" Color="#30302D" />
+  <SolidColorBrush x:Key="LineBrush" Color="#343430" />
+  <SolidColorBrush x:Key="LineStrongBrush" Color="#484843" />
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#ECECEA" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B4B4AE" />
+  <SolidColorBrush x:Key="TextTertiaryBrush" Color="#9B9B95" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#E8E8E4" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="#141412" />
+  <SolidColorBrush x:Key="AccentWeakBrush" Color="#2E2E2B" />
+  <SolidColorBrush x:Key="AccentLineBrush" Color="#484843" />
+  <SolidColorBrush x:Key="OkBrush" Color="#7FAE8C" />
+  <SolidColorBrush x:Key="OkWeakBrush" Color="#1D2822" />
+  <SolidColorBrush x:Key="WarnBrush" Color="#D99A45" />
+  <SolidColorBrush x:Key="WarnWeakBrush" Color="#2E2417" />
+  <SolidColorBrush x:Key="ErrBrush" Color="#E08073" />
+  <SolidColorBrush x:Key="ErrWeakBrush" Color="#32201D" />
+  <SolidColorBrush x:Key="HoverBrush" Color="#2C2C29" />
+  <SolidColorBrush x:Key="SelectedBrush" Color="#353531" />
+  <SolidColorBrush x:Key="NavPillBrush" Color="#26FFFFFF" />
+  <SolidColorBrush x:Key="NavPillHoverBrush" Color="#14FFFFFF" />
+  <SolidColorBrush x:Key="LaunchBgBrush" Color="#2A2A27" />
+  <SolidColorBrush x:Key="LaunchLineBrush" Color="#484843" />
+  <SolidColorBrush x:Key="LaunchFgBrush" Color="#E8E8E4" />
+</ResourceDictionary>

@@ -15,7 +15,7 @@ public enum DownloadState
     Expired
 }
 
-public sealed record DownloadTarget(Guid Context, string? ModsPath);
+public sealed record DownloadTarget(Guid Context, string? ModsPath, string? ProfileId = null);
 
 public sealed record NexusDownloadRequest(
     long ModId,
@@ -30,6 +30,8 @@ public sealed record NexusDownloadRequest(
     long? NxmExpires = null)
 {
     public DownloadTarget? Target { get; init; }
+    public string? ExpectedUniqueId { get; init; }
+    public bool RequiresFileConfirmation { get; init; }
 
     public bool HasNxmTicket =>
         !string.IsNullOrWhiteSpace(NxmKey) && NxmExpires is > 0;
@@ -99,6 +101,9 @@ public sealed record DownloadJob(
     // 目录上下文随任务保存。重新启动或切换目录后，只有用户确认才能安装。
     public Guid? InstallContext { get; init; }
     public string? TargetModsPath { get; init; }
+    public string? ProfileId { get; init; }
+    public string? ExpectedUniqueId { get; init; }
+    public bool RequiresFileConfirmation { get; init; }
 
     public int ProgressPercent => ExpectedBytes > 0
         ? (int)Math.Clamp(BytesReceived * 100L / ExpectedBytes, 0, 100)
@@ -152,6 +157,8 @@ public interface IDownloadQueue
     string DownloadDirectory { get; set; }
 
     DownloadTarget? Target { get => null; set { } }
+
+    string? PersistenceError => null;
 
     /// <summary>Loads and repairs the persisted queue from a previous session.</summary>
     Task InitializeAsync(CancellationToken cancellationToken = default);

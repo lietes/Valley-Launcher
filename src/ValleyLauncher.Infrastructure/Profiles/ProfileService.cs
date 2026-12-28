@@ -131,9 +131,8 @@ public sealed class ProfileService : IProfileService
 
         var groups = scan.Mods.Where(m => !string.IsNullOrWhiteSpace(m.UniqueId))
             .ToLookup(m => m.UniqueId, StringComparer.OrdinalIgnoreCase);
-        foreach (var id in profile.Enabled.Where(id => !groups.Contains(id)))
-            errors.Add($"找不到方案需要的模组 {id}，请先安装。");
 
+        // 方案中已不存在于当前目录的 UniqueID 不再阻止切换，也保留原记录供后续找回或显式清理。
         var changes = new List<ScannedMod>();
         foreach (var group in groups)
         {

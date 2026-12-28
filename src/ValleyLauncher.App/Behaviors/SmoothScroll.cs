@@ -7,35 +7,104 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Media3D;
 
 namespace ValleyLauncher.App.Behaviors;
 
 /// <summary>
-/// 滚轮平滑滚动 + 滚动条空白处翻页。
+/// 144Hz 原生平滑滚动 + GPU 亚像素尾段 + 顶底轻柔弹性回弹 + 内层滚动闸门。
 ///
-/// 手感参考 CeleMod / PCL2：一格滚轮固定走一段距离，用临界阻尼弹簧收尾，
-/// 既不会像原生那样一格一顿，也不会像旧版那样松手后还欠着一段路慢慢爬。
-/// 连滚时只把目标往前推，不重启动画；反向滚动立刻掉头。
+/// 原理：非虚拟化滚动区把布局偏移按 4 DIP（在 100%/125%/150%/175%/200% DPI 下均为精确整像素）步进，
+/// 其余小数偏移与顶底弹性回弹交给 GPU TranslateTransform.Y 配合临时离屏纹理平滑插值，
+/// 彻底消除 WPF 整像素对齐导致的收尾 2px 跳停抖动；停滚瞬间归零并撤销缓存，静止文字绝对清晰。
 /// </summary>
 public static class SmoothScroll
 {
-    /// <summary>一格滚轮（Delta=120）走的距离。46px 行高约 2.6 行。</summary>
+    /// <summary>大视口一格滚轮（Delta=120）的步长；矮滚动框按视口高度自适应收小。</summary>
     private const double PixelsPerNotch = 120;
 
-    /// <summary>弹簧收敛时间（秒）。越小越跟手，越大越“滑”。</summary>
-    private const double SmoothTime = 0.06;
+    /// <summary>弹簧收敛时间（秒）。柔和利落，兼顾跟手与阅读平滑度。</summary>
+    private const double SmoothTime = 0.072;
 
     /// <summary>单帧位移上限，一次滚很远时也不会瞬移。</summary>
-    private const double MaxSpeed = 6000;
+    private const double MaxSpeed = 5200;
 
-    /// <summary>离目标小于这个距离就落位，省掉最后几帧的微小抖动。</summary>
-    private const double SnapDistance = 0.5;
+    /// <summary>位置与回弹落位阈值（DIP）。</summary>
+    private const double SnapDistance = 0.12;
+
+    /// <summary>4 DIP 在 100/125/150/175/200% DPI 下都是精确整数物理像素（4/5/6/7/8 px）。</summary>
+    private const double LayoutQuantumDip = 4.0;
+
+    /// <summary>顶底弹性回弹最大偏移（DIP）与临界阻尼角频率。</summary>
+    private const double MaxOverscroll = 8.5;
+    private const double BounceOmega = 19.0;
+
+    /// <summary>内层滚动区（如模组说明）刚滚到顶/底后的短暂闸门，防止余量直接拽动外层页面。</summary>
+    private const double NestedBoundaryGateSeconds = 0.45;
 
     /// <summary>点击滚动条空白处翻一屏的比例，留一点重叠方便接着读。</summary>
     private const double PageFraction = 0.9;
 
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+    // =========================================================================
+    // [CRITICAL / 严禁随意删除或替换] SubPixelCache + LayoutQuantumDip(4 DIP) + PaceClock
+    // 2026-12-25 / 12-26 在 144Hz + 125% 缩放真机上多次对照实测踩坑结论：
+    // 1. SubPixelCache (EnableClearType=false, SnapsToDevicePixels=false) 绝对不能删：
+    //    WPF 默认 ClearType 会在滚动时把字形每帧硬吸附到整像素网格（0/2px 交替跳动），
+    //    删掉后详情页/设置页/说明框肉眼会像严重掉帧；静止时 ResetVisualShift 会立刻撤销缓存恢复锐利字体。
+    // 2. 不要把 CompositionTarget.Rendering + PaceClock 换成外部 SetWaitableTimer(7ms) 或后台 DwmFlush 线程：
+    //    - 整数 7ms 周期实测为 ~7.32ms (136.5Hz)，与 144Hz VSync (6.944ms) 每秒失步 7~8 帧；
+    //    - 外部 DwmFlush 线程与 WPF MediaContext 双时钟打架，会造成每 ~7.5 帧一次的规律性冻结。
+    // 3. 如需改动滚动底层，务必先用空白 WPF 对照窗 + 真实应用 144fps 录屏双验证，严禁凭猜测删缓存！
+    // =========================================================================
+    private static readonly BitmapCache SubPixelCache = CreateSubPixelCache();
+
+    // 高刷屏滚动期间用单个离屏空动画激活 WPF 原生刷新率时钟，停止滚动立即释放，静止时 0 开销。
+    private static readonly TranslateTransform PaceClock = new();
+    private static int _activeScrollers;
+    internal static bool IsScrolling => _activeScrollers > 0;
+
+    private static BitmapCache CreateSubPixelCache()
+    {
+        var cache = new BitmapCache
+        {
+            RenderAtScale = 1.0,
+            EnableClearType = false,
+            SnapsToDevicePixels = false
+        };
+        cache.Freeze();
+        return cache;
+    }
+
+    private static void AcquireHighRefreshPace()
+    {
+        if (++_activeScrollers != 1 || Motion.TargetFrameRate <= 60)
+        {
+            return;
+        }
+
+        var pace = new DoubleAnimation(0, 1, TimeSpan.FromSeconds(1))
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        Timeline.SetDesiredFrameRate(pace, Motion.TargetFrameRate);
+        PaceClock.BeginAnimation(TranslateTransform.XProperty, pace);
+    }
+
+    private static void ReleaseHighRefreshPace()
+    {
+        if (_activeScrollers <= 0)
+        {
+            return;
+        }
+
+        if (--_activeScrollers == 0)
+        {
+            PaceClock.BeginAnimation(TranslateTransform.XProperty, null);
+        }
+    }
 
     /// <summary>每个 ScrollViewer 一份状态；视图销毁时随键一起回收。</summary>
     private static readonly ConditionalWeakTable<ScrollViewer, Scroller> Scrollers = new();
@@ -199,7 +268,6 @@ public static class SmoothScroll
 
     private static bool UsesPixelOffsets(ScrollViewer viewer)
     {
-        // 行/项为单位的滚动（没设 Pixel 的 ListBox）交给原生，避免小数偏移被取整后发抖。
         if (!viewer.CanContentScroll)
         {
             return true;
@@ -210,8 +278,6 @@ public static class SmoothScroll
             return true;
         }
 
-        // ListBox 把 ScrollUnit 设在自身（即 ScrollViewer 的模板父级）上，
-        // 不在模板内部的 ScrollViewer 上，所以要往上读一层。
         return viewer.TemplatedParent is DependencyObject host &&
                VirtualizingPanel.GetScrollUnit(host) == ScrollUnit.Pixel;
     }
@@ -223,12 +289,22 @@ public static class SmoothScroll
         private const double Omega = 2.0 / SmoothTime;
 
         private readonly ScrollViewer _viewer;
+        private readonly TranslateTransform _visualShift = new();
+        private UIElement? _shiftedElement;
+        private UIElement? _cachedElement;
         private double _current;
         private double _target;
         private double _velocity;
         private double _applied;
+        private double _overscroll;
+        private double _overscrollVel;
+        private TimeSpan _lastRenderTime;
         private TimeSpan _lastTick;
+        private TimeSpan _lastActiveAt;
         private bool _ticking;
+
+        internal bool IsRecentlyActive => _ticking ||
+            (_lastActiveAt > TimeSpan.Zero && (Clock.Elapsed - _lastActiveAt).TotalSeconds < NestedBoundaryGateSeconds);
 
         public Scroller(ScrollViewer viewer)
         {
@@ -250,24 +326,24 @@ public static class SmoothScroll
             _viewer.PreviewMouseDown -= OnMouseDown;
             _viewer.ScrollChanged -= OnScrollChanged;
             _viewer.Unloaded -= OnUnloaded;
-            StopTicking();
+            Sync();
         }
 
-        /// <summary>外力（拖滑块、键盘、代码）改了偏移时，把弹簧状态对齐过去。</summary>
+        /// <summary>外力（拖滑块、键盘、代码）改了偏移时，把弹簧和回弹状态全部归零对齐。</summary>
         private void Sync()
         {
             _current = _viewer.VerticalOffset;
             _target = _current;
             _applied = _current;
             _velocity = 0;
+            _overscroll = 0;
+            _overscrollVel = 0;
+            ResetVisualShift();
             StopTicking();
         }
 
         /// <summary>停掉动画并停在当前真实位置。</summary>
-        public void Settle()
-        {
-            Sync();
-        }
+        public void Settle() => Sync();
 
         public void Page(int direction)
         {
@@ -291,6 +367,7 @@ public static class SmoothScroll
                 return;
             }
 
+            _lastActiveAt = Clock.Elapsed;
             if (!_ticking)
             {
                 StartTicking();
@@ -305,7 +382,7 @@ public static class SmoothScroll
             }
 
             // 指针位于内层可滚动区域（例如详情页的说明框）时，让内层先滚；
-            // 内层到顶/到底后再交给外层，避免外层把滚轮全部吃掉。
+            // 内层到顶/到底并在 0.45s 闸门过期后再交给外层。
             if (HasScrollableNested(e.OriginalSource as DependencyObject, e.Delta))
             {
                 return;
@@ -322,7 +399,11 @@ public static class SmoothScroll
                 Sync();
             }
 
-            var amount = -(e.Delta / 120.0) * PixelsPerNotch;
+            // 矮视口（如 280px 模组说明框）按视口高度自适应步长，避免一格滚轮冲穿半屏。
+            var notchStep = _viewer.ViewportHeight > 0
+                ? Math.Clamp(_viewer.ViewportHeight * 0.36, 76, PixelsPerNotch)
+                : PixelsPerNotch;
+            var amount = -(e.Delta / 120.0) * notchStep;
 
             // 反向滚：丢掉还没走完的余量，立刻朝新方向走。
             if (_ticking &&
@@ -336,12 +417,30 @@ public static class SmoothScroll
             var before = _target;
             _target = Math.Clamp(_target + amount, 0, scrollable);
 
-            // 已经在头/尾，放给外层滚动区域。
-            if (Math.Abs(_target - before) < 0.001 && !_ticking)
+            // 已经在顶/底边界且继续往外滚：
+            if (Math.Abs(_target - before) < 0.001 && Math.Abs(_target - _current) < 0.5)
             {
+                var hasParent = HasScrollableAncestor(_viewer);
+                if (!hasParent || IsRecentlyActive)
+                {
+                    // 在顶/底边界给一点轻柔触感回弹（不改变逻辑偏移，纯 GPU 4~6px 轻弹回正）。
+                    var dir = e.Delta > 0 ? 1.0 : -1.0;
+                    if (Math.Abs(_overscroll) < MaxOverscroll * 0.75)
+                    {
+                        _overscrollVel += dir * 95.0;
+                        if (!_ticking)
+                        {
+                            StartTicking();
+                        }
+                    }
+
+                    e.Handled = true;
+                }
+
                 return;
             }
 
+            _lastActiveAt = Clock.Elapsed;
             if (!_ticking)
             {
                 StartTicking();
@@ -368,12 +467,16 @@ public static class SmoothScroll
                 {
                     return true;
                 }
+
+                if (Scrollers.TryGetValue(nested, out var inner) && inner.IsRecentlyActive)
+                {
+                    return true;
+                }
             }
 
             return false;
         }
 
-        /// <summary>滚轮事件的 OriginalSource 可能是 Run 等内容元素，不能直接走 VisualTreeHelper。</summary>
         private static DependencyObject? GetTreeParent(DependencyObject d)
         {
             if (d is Visual or Visual3D)
@@ -390,16 +493,28 @@ public static class SmoothScroll
             return null;
         }
 
-        private void OnMouseDown(object sender, MouseButtonEventArgs e)
+        private static bool HasScrollableAncestor(DependencyObject start)
         {
-            // 按下任何内容都立刻吸附到当前位置：点选、拖滑块时不再有残留的惯性。
-            Sync();
+            for (var d = GetTreeParent(start); d is not null; d = GetTreeParent(d))
+            {
+                if (d is ScrollViewer ancestor && ancestor.ScrollableHeight > 0.5)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
+
+        private void OnMouseDown(object sender, MouseButtonEventArgs e) => Sync();
 
         private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
         {
-            // 自己每帧写入的偏移会和 _applied 基本一致（最多因像素取整差不到 1px）；
-            // 差得更多说明有外力插手，直接对齐，别把它拽回来。
+            if (!ReferenceEquals(e.OriginalSource, _viewer))
+            {
+                return;
+            }
+
             if (Math.Abs(_viewer.VerticalOffset - _applied) <= 1.0)
             {
                 return;
@@ -408,15 +523,20 @@ public static class SmoothScroll
             Sync();
         }
 
-        private void OnUnloaded(object sender, RoutedEventArgs e)
-        {
-            Sync();
-        }
+        private void OnUnloaded(object sender, RoutedEventArgs e) => Sync();
 
         private void StartTicking()
         {
+            if (_ticking)
+            {
+                return;
+            }
+
             _ticking = true;
+            _lastRenderTime = TimeSpan.Zero;
             _lastTick = Clock.Elapsed;
+            AttachVisualLayer();
+            AcquireHighRefreshPace();
             CompositionTarget.Rendering += OnRendering;
         }
 
@@ -428,7 +548,66 @@ public static class SmoothScroll
             }
 
             CompositionTarget.Rendering -= OnRendering;
+            ReleaseHighRefreshPace();
+            ResetVisualShift();
+            _lastRenderTime = TimeSpan.Zero;
             _ticking = false;
+        }
+
+        private UIElement? FindContentVisual()
+        {
+            if (_viewer.Template?.FindName("PART_ScrollContentPresenter", _viewer) is ScrollContentPresenter scp &&
+                VisualTreeHelper.GetChildrenCount(scp) > 0 &&
+                VisualTreeHelper.GetChild(scp, 0) is UIElement child)
+            {
+                return child;
+            }
+
+            return null;
+        }
+
+        private void AttachVisualLayer()
+        {
+            var content = FindContentVisual();
+            if (content is null)
+            {
+                return;
+            }
+
+            if (content.RenderTransform is null || content.RenderTransform == Transform.Identity || ReferenceEquals(content.RenderTransform, _visualShift))
+            {
+                content.RenderTransform = _visualShift;
+                _shiftedElement = content;
+            }
+
+            // [CRITICAL / 勿删] 非虚拟化滚动内容（模组说明、详情页、设置页等）滚动期间必须挂 SubPixelCache：
+            // 否则 WPF ClearType 整像素网格吸附会导致文字每帧 1~2px 抖动，观感极像严重掉帧；
+            // 停滚瞬间由 ResetVisualShift 立刻置空还原原生 ClearType 锐利字形，超大内容或虚拟列表跳过避免占显存。
+            if (!_viewer.CanContentScroll &&
+                content is FrameworkElement fe &&
+                fe.CacheMode is null &&
+                fe.ActualWidth > 0 && fe.ActualWidth <= 2400 &&
+                fe.ActualHeight > 0 && fe.ActualHeight <= 3600)
+            {
+                fe.CacheMode = SubPixelCache;
+                _cachedElement = fe;
+            }
+        }
+
+        private void ResetVisualShift()
+        {
+            _visualShift.Y = 0;
+            if (_shiftedElement is not null && ReferenceEquals(_shiftedElement.RenderTransform, _visualShift))
+            {
+                _shiftedElement.RenderTransform = null;
+            }
+            _shiftedElement = null;
+
+            if (_cachedElement is not null && ReferenceEquals(_cachedElement.CacheMode, SubPixelCache))
+            {
+                _cachedElement.CacheMode = null;
+            }
+            _cachedElement = null;
         }
 
         private void OnRendering(object? sender, EventArgs e)
@@ -438,16 +617,32 @@ public static class SmoothScroll
                 Sync();
                 return;
             }
-            var now = Clock.Elapsed;
-            var dt = (now - _lastTick).TotalSeconds;
-            _lastTick = now;
+
+            double dt;
+            if (e is RenderingEventArgs args)
+            {
+                if (args.RenderingTime == _lastRenderTime)
+                {
+                    return;
+                }
+
+                dt = _lastRenderTime == TimeSpan.Zero
+                    ? 1.0 / Math.Max(60, Motion.TargetFrameRate)
+                    : (args.RenderingTime - _lastRenderTime).TotalSeconds;
+                _lastRenderTime = args.RenderingTime;
+            }
+            else
+            {
+                var now = Clock.Elapsed;
+                dt = (now - _lastTick).TotalSeconds;
+                _lastTick = now;
+            }
 
             if (dt <= 0)
             {
                 return;
             }
 
-            // 窗口被拖动/切换时渲染会停几拍，别让恢复后的第一帧直接跳一大段。
             dt = Math.Min(dt, MaxFrameSeconds);
 
             var scrollable = _viewer.ScrollableHeight;
@@ -459,41 +654,106 @@ public static class SmoothScroll
 
             _target = Math.Clamp(_target, 0, scrollable);
 
-            // 临界阻尼弹簧，按 240Hz 子步积分，掉帧也不会过冲。
             var steps = Math.Max(1, (int)Math.Ceiling(dt / SubstepSeconds));
             var h = dt / steps;
 
             for (var i = 0; i < steps; i++)
             {
+                // 1) 主滚动临界阻尼弹簧（无匀速硬拉，自然减速）
                 var before = _target - _current;
-                var acceleration = Omega * Omega * before - 2 * Omega * _velocity;
-                _velocity += acceleration * h;
-
-                if (_velocity > MaxSpeed)
+                if (Math.Abs(before) > 0.0005 || Math.Abs(_velocity) > 0.5)
                 {
-                    _velocity = MaxSpeed;
+                    var acceleration = Omega * Omega * before - 2.0 * Omega * _velocity;
+                    _velocity = Math.Clamp(_velocity + acceleration * h, -MaxSpeed, MaxSpeed);
+                    _current += _velocity * h;
+
+                    // 撞到顶(0)或底(scrollable)时，把余速转化为轻柔弹性回弹，不再硬撞急停。
+                    if (_current < 0)
+                    {
+                        var impact = -_velocity;
+                        _current = 0;
+                        _velocity = 0;
+                        if (impact > 160)
+                        {
+                            _overscrollVel = Math.Min(260, _overscrollVel + impact * 0.12);
+                        }
+                    }
+                    else if (_current > scrollable)
+                    {
+                        var impact = _velocity;
+                        _current = scrollable;
+                        _velocity = 0;
+                        if (impact > 160)
+                        {
+                            _overscrollVel = Math.Max(-260, _overscrollVel - impact * 0.12);
+                        }
+                    }
+                    else
+                    {
+                        var after = _target - _current;
+                        if (before != 0 && Math.Sign(after) != Math.Sign(before))
+                        {
+                            // 若目标正压在顶/底边界，把残余到达速度柔化成微弱缓冲。
+                            if (_target <= 0.01 && _velocity < -180)
+                            {
+                                _overscrollVel = Math.Min(240, _overscrollVel + (-_velocity) * 0.10);
+                            }
+                            else if (_target >= scrollable - 0.01 && _velocity > 180)
+                            {
+                                _overscrollVel = Math.Max(-240, _overscrollVel - _velocity * 0.10);
+                            }
+
+                            _current = _target;
+                            _velocity = 0;
+                        }
+                    }
                 }
-                else if (_velocity < -MaxSpeed)
-                {
-                    _velocity = -MaxSpeed;
-                }
 
-                _current += _velocity * h;
-
-                var after = _target - _current;
-                if (before != 0 && Math.Sign(after) != Math.Sign(before))
+                // 2) 顶/底轻柔弹性回弹（临界阻尼回正到 0）
+                if (Math.Abs(_overscroll) > 0.0005 || Math.Abs(_overscrollVel) > 0.5)
                 {
-                    _current = _target;
-                    _velocity = 0;
-                    break;
+                    var bAcc = -BounceOmega * BounceOmega * _overscroll - 2.0 * BounceOmega * _overscrollVel;
+                    _overscrollVel += bAcc * h;
+                    _overscroll = Math.Clamp(_overscroll + _overscrollVel * h, -MaxOverscroll, MaxOverscroll);
                 }
             }
 
-            _applied = _current;
-            _viewer.ScrollToVerticalOffset(_current);
-
-            if (Math.Abs(_target - _current) <= SnapDistance && Math.Abs(_velocity) < 40)
+            if (Math.Abs(_target - _current) > 0.01 || Math.Abs(_overscroll) > 0.01)
             {
+                _lastActiveAt = Clock.Elapsed;
+            }
+
+            // 应用偏移：非虚拟化滚动区采用 4-DIP 整像素步进 + GPU 亚像素残差平移，彻底消灭 2px 跳停；
+            // 虚拟化列表保持原生像素偏移 + GPU 顶底回弹。
+            if (!_viewer.CanContentScroll && _shiftedElement is not null)
+            {
+                var layoutOffset = Math.Clamp(Math.Floor(_current / LayoutQuantumDip) * LayoutQuantumDip, 0, scrollable);
+                if (Math.Abs(layoutOffset - _applied) >= 0.5)
+                {
+                    _applied = layoutOffset;
+                    _viewer.ScrollToVerticalOffset(layoutOffset);
+                }
+
+                _visualShift.Y = (layoutOffset - _current) + _overscroll;
+            }
+            else
+            {
+                _applied = _current;
+                _viewer.ScrollToVerticalOffset(_current);
+                if (_shiftedElement is not null)
+                {
+                    _visualShift.Y = _overscroll;
+                }
+            }
+
+            var scrollDone = Math.Abs(_target - _current) <= SnapDistance && Math.Abs(_velocity) < 14;
+            var bounceDone = Math.Abs(_overscroll) <= SnapDistance && Math.Abs(_overscrollVel) < 14;
+            if (scrollDone && bounceDone)
+            {
+                _current = _target;
+                _velocity = 0;
+                _overscroll = 0;
+                _overscrollVel = 0;
                 _applied = _target;
                 _viewer.ScrollToVerticalOffset(_target);
                 StopTicking();

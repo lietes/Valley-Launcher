@@ -45,9 +45,45 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="RowDeleteButton" TargetType="Button">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Margin" Value="2,0,2,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="bg" CornerRadius="6" Background="Transparent" />
+              <Border CornerRadius="6" Background="{DynamicResource ErrWeakBrush}" Opacity="0"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <Border CornerRadius="6" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                      IsHitTestVisible="False" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="bg" Property="Background" Value="{DynamicResource ErrWeakBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Popup.Resources>
   <!-- 顶部留 10px 透明余量（配合 VerticalOffset=-4），让 -8px 滑入与 1px 回弹不被 Popup 边缘裁切。 -->
-  <Grid x:Name="MenuSurface" Margin="6,10,7,10" MinWidth="244" MaxWidth="338" UseLayoutRounding="True"
+  <Grid x:Name="MenuSurface" Margin="6,10,7,10" MinWidth="256" MaxWidth="360" UseLayoutRounding="True"
         SnapsToDevicePixels="True" TextElement.FontFamily="{DynamicResource AppFontFamily}" TextElement.FontSize="13">
     <Grid.RenderTransform>
       <TranslateTransform x:Name="MenuShift" />

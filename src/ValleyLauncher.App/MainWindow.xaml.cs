@@ -12,6 +12,20 @@ public partial class MainWindow : Window
 {
     private readonly ShellViewModel _viewModel;
 
+    internal System.Windows.Controls.ScrollViewer? FindHomeScroll()
+    {
+        return Visit(this);
+        static System.Windows.Controls.ScrollViewer? Visit(DependencyObject parent)
+        {
+            if (parent is FrameworkElement { IsVisible: false }) return null;
+            if (parent is JournalHomeView or HomeView)
+                return ((System.Windows.Controls.UserControl)parent).Content as System.Windows.Controls.ScrollViewer;
+            for(int i=0; i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+                if(Visit(System.Windows.Media.VisualTreeHelper.GetChild(parent,i)) is { } found) return found;
+            return null;
+        }
+    }
+
     public MainWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
@@ -20,7 +34,18 @@ public partial class MainWindow : Window
         // 先提交导航动画和新页面，再读取游戏状态、下载记录等信息。
         Loaded += (_, _) => viewModel.ScheduleRefresh = action =>
             Dispatcher.InvokeAsync(action, DispatcherPriority.ContextIdle);
-        Closed += (_, _) => viewModel.ScheduleRefresh = null;
+        Closing += (_, e) =>
+        {
+            if (!viewModel.ModsPage.IsImportBusy) return;
+            e.Cancel = true;
+            MessageBox.Show(this, "正在处理模组安装，请在完成后关闭启动器。", "Valley Launcher",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+        Closed += (_, _) =>
+        {
+            viewModel.ScheduleRefresh = null;
+            viewModel.DownloadTray.Dispose();
+        };
         viewModel.AskSaveChanges = name => MessageBox.Show(this,
             $"要把当前开关保存到「{name}」吗？\n选择“否”将按目标方案切换，原方案保持不变。",
             "有未保存的开关", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
@@ -34,6 +59,28 @@ public partial class MainWindow : Window
             $"删除「{name}」并应用「{target}」的开关？\n只删除方案记录，模组文件会保留。" +
             (viewModel.HasProfileChanges ? "\n当前未保存的开关将被替换。" : ""),
             "删除方案", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        viewModel.ConfirmInactiveDeletion = name => MessageBox.Show(this,
+            $"删除方案「{name}」？\n只删除方案记录，模组文件会保留。",
+            "删除方案", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        viewModel.ConfirmRemoveAllMissing = (name, count) => MessageBox.Show(this,
+            $"从方案「{name}」中移除全部 {count} 条未找到的模组记录？\n后续重新安装这些模组后需手动启用。",
+            "移除未找到记录", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        viewModel.ModsPage.ConfirmPermanentDelete = mods =>
+        {
+            if (mods.Count == 1)
+            {
+                var mod = mods[0];
+                return MessageBox.Show(this,
+                    $"确定要永久删除模组「{mod.DisplayName}」吗？\n\n目录：{mod.RelativePath}\n\n此操作将直接删除整个文件夹（不进入回收站）且无法撤销；当前方案中的启用记录也会同步移除。",
+                    "永久删除模组", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            }
+
+            var preview = string.Join("\n", mods.Take(6).Select(m => $"· {m.DisplayName}（{m.RelativePath}）"));
+            if (mods.Count > 6) preview += $"\n…等共 {mods.Count} 个模组";
+            return MessageBox.Show(this,
+                $"确定要永久删除选中的 {mods.Count} 个模组吗？\n\n{preview}\n\n此操作将直接删除这些文件夹（不进入回收站）且无法撤销；当前方案中的对应记录也会同步移除。",
+                "永久删除模组", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        };
         viewModel.ReportProfileError = message => MessageBox.Show(this, message, "模组方案",
             MessageBoxButton.OK, MessageBoxImage.Warning);
         PreviewKeyDown += (_, e) =>
@@ -44,6 +91,24 @@ public partial class MainWindow : Window
             {
                 if (!e.IsRepeat && viewModel.HasProfileChanges) viewModel.CaptureProfileCommand.Execute(null);
                 e.Handled = true;
+            }
+            else if (e.Key == System.Windows.Input.Key.Escape)
+            {
+                if (viewModel.DownloadTray.IsPopoverOpen)
+                {
+                    viewModel.DownloadTray.ClosePopoverCommand.Execute(null);
+                    e.Handled = true;
+                }
+                else if (viewModel.CurrentPage == viewModel.ModsPage && viewModel.ModsPage.HasActiveModInfo)
+                {
+                    viewModel.ModsPage.CloseModInfo();
+                    e.Handled = true;
+                }
+                else if (viewModel.CurrentPage == viewModel.ModsPage && viewModel.ModsPage.IsMissingModsVisible)
+                {
+                    viewModel.ModsPage.CloseMissingMods();
+                    e.Handled = true;
+                }
             }
         };
         SourceInitialized += (_, _) =>

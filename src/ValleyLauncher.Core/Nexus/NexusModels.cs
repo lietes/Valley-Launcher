@@ -93,6 +93,9 @@ public sealed record NexusModFile(
 
     public bool IsZip => string.Equals(Extension, "zip", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>用户已选定文件时允许缺少扩展名，实际安装仍须通过 ZIP 检查。自动选包另有更严格的规则。</summary>
+    public bool CanDownloadFromLink => Category.IsSelectable() && (IsZip || string.IsNullOrWhiteSpace(Extension));
+
     public string SizeText => FormatBytes(SizeBytes);
 
     internal static string FormatBytes(long bytes)

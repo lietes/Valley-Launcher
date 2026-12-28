@@ -22,6 +22,9 @@ public sealed class ScannedMod
     /// <summary>manifest 读不出来时这里放原文错误。</summary>
     public string? LoadError { get; init; }
 
+    /// <summary>仅与本目录文件有关，刷新其他模组的开关时复用。</summary>
+    internal ModIssue? EntryIssue { get; init; }
+
     public IReadOnlyList<ModIssue> Issues { get; internal set; } = [];
 
     public string UniqueId => Manifest?.UniqueId ?? string.Empty;
@@ -45,6 +48,8 @@ public sealed class ScannedMod
 /// <summary>一次扫描的完整结果。</summary>
 public sealed class ModScanResult
 {
+    public string? SmapiVersion { get; init; }
+
     public required string ModsPath { get; init; }
 
     public required IReadOnlyList<ScannedMod> Mods { get; init; }

@@ -1,20 +1,20 @@
 namespace ValleyLauncher.Core.Theming;
 
-/// <summary>配色（色板）。加新主题 = 新增一个成员 + 一份 Palette.*.xaml + 注册一行。</summary>
+/// <summary>配色（色板）：四季 + 纯粹黑白。加新主题 = 新增一份 Palette.&lt;Name&gt;.&lt;Light|Dark&gt;.xaml 并在 ThemeRegistry 启用。</summary>
 public enum PaletteKind
 {
-    Pine = 0,
-    Field = 1,
-    Plain = 2,
-    Sage = 3,
+    Spring = 0,
+    Summer = 1,
+    Autumn = 2,
+    Winter = 3,
+    Mono = 4,
 }
 
-/// <summary>布局（度量 + 结构密度），与配色正交。</summary>
+/// <summary>布局（度量 + 结构密度），与配色正交。Journal 为默认布局（山谷手册），Page 为纸页布局。</summary>
 public enum LayoutKind
 {
-    Window = 0,
+    Journal = 0,
     Page = 1,
-    Journal = 2,
 }
 
 /// <summary>深浅。System 表示跟随系统设置。</summary>
@@ -30,4 +30,13 @@ public enum BackgroundMode
 {
     Image = 0,
     Solid = 1,
+}
+
+/// <summary>独立于布局的启动动画。顺序对应外观页的四个选项。</summary>
+public enum IntroStyle
+{
+    Paper = 0,
+    Pixel = 1,
+    Circle = 2,
+    Off = 3,
 }

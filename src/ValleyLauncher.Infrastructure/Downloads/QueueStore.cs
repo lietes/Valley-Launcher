@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ValleyLauncher.Infrastructure.Storage;
 using ValleyLauncher.Core.Downloads;
 
 namespace ValleyLauncher.Infrastructure.Downloads;
@@ -18,50 +19,33 @@ public sealed class QueueStore
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private readonly string _filePath;
     private readonly object _sync = new();
+    private readonly GuardedJsonFile<QueueFile> _json;
+    // 首次读取失败后才恢复出来的任务，从未交给当前会话，不能当作用户已经删除。
+    private readonly Dictionary<Guid, DownloadJob> _recovered = [];
+    public string FilePath { get; }
+    public string? LastError { get; private set; }
 
     public QueueStore(string filePath)
     {
-        _filePath = filePath;
+        FilePath = filePath;
+        _json = new(filePath, JsonOptions, file =>
+        {
+            if (file.Version != CurrentVersion || file.Jobs is null ||
+                file.Jobs.Any(j => j is null || j.Id == Guid.Empty || j.ModId <= 0 || j.FileId <= 0 ||
+                    !Enum.IsDefined(j.State)) || file.Jobs.DistinctBy(j => j.Id).Count() != file.Jobs.Count)
+                throw new JsonException("不支持的队列版本或任务格式。");
+        });
     }
-
-    public string FilePath => _filePath;
-
-    public string? LastError { get; private set; }
 
     public IReadOnlyList<DownloadJob> Load()
     {
         lock (_sync)
         {
-            try
-            {
-                if (!File.Exists(_filePath))
-                {
-                    return [];
-                }
-
-                var json = File.ReadAllText(_filePath);
-                if (string.IsNullOrWhiteSpace(json))
-                {
-                    return [];
-                }
-
-                var file = JsonSerializer.Deserialize<QueueFile>(json, JsonOptions);
-                if (file is null || file.Version != CurrentVersion || file.Jobs is null)
-                {
-                    return [];
-                }
-
-                return file.Jobs
-                    .Where(j => j is not null && j.Id != Guid.Empty && j.ModId > 0 && j.FileId > 0)
-                    .ToList();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            {
-                LastError = "读取下载队列失败：" + ex.Message;
-                return [];
-            }
+            var file = _json.Read();
+            LastError = _json.LastError;
+            if (LastError is null) _recovered.Clear();
+            return file?.Jobs ?? [];
         }
     }
 
@@ -69,39 +53,30 @@ public sealed class QueueStore
     {
         lock (_sync)
         {
-            try
+            var current = jobs.ToList();
+            if (_json.ReadError is not null)
             {
-                var directory = Path.GetDirectoryName(_filePath);
-                if (!string.IsNullOrEmpty(directory))
+                var restored = _json.Read();
+                LastError = _json.LastError;
+                if (LastError is not null) return false;
+                foreach (var job in restored?.Jobs ?? []) _recovered[job.Id] = job;
+            }
+            foreach (var job in current)
+            {
+                if (!_recovered.TryGetValue(job.Id, out var old)) continue;
+                if (old != job)
                 {
-                    Directory.CreateDirectory(directory);
+                    LastError = "下载任务与恢复的记录冲突，未覆盖原文件。";
+                    return false;
                 }
-
-                var file = new QueueFile
-                {
-                    Version = CurrentVersion,
-                    Jobs = jobs.ToList()
-                };
-
-                var json = JsonSerializer.Serialize(file, JsonOptions);
-                var temp = _filePath + ".tmp";
-                File.WriteAllText(temp, json);
-                File.Move(temp, _filePath, overwrite: true);
-                LastError = null;
-                return true;
+                _recovered.Remove(job.Id);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                LastError = "保存下载队列失败：" + ex.Message;
-                return false;
-            }
+            current.AddRange(_recovered.Values);
+            var saved = _json.Write(new QueueFile(CurrentVersion, current));
+            LastError = _json.LastError;
+            return saved;
         }
     }
 
-    private sealed class QueueFile
-    {
-        public int Version { get; set; }
-
-        public List<DownloadJob>? Jobs { get; set; }
-    }
+    private sealed record QueueFile(int Version, List<DownloadJob> Jobs);
 }

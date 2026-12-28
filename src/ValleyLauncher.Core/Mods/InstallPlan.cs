@@ -65,7 +65,7 @@ public sealed record InstallPlanItem
 }
 
 /// <summary>一次导入的完整计划。执行前把要发生的事都摆出来，用户确认后才动磁盘。</summary>
-public sealed class InstallPlan
+public sealed record InstallPlan
 {
     public required string ModsPath { get; init; }
 
@@ -90,6 +90,21 @@ public sealed class InstallPlan
     public bool HasAnythingToInstall => InstallCount > 0;
 
     public bool HasMissingPrerequisites => Items.Any(i => !i.IsSkipped && i.HasMissingPrerequisites);
+
+    public bool CanInstallMod(string uniqueId) => Items.Any(i => !i.IsSkipped &&
+        string.Equals(i.UniqueId, uniqueId, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>跳过项、前置不满足、版本警告都需要用户看过预览再决定。</summary>
+    public string? AutoInstallBlockReason(string? expectedUniqueId = null)
+    {
+        if (Items.FirstOrDefault(i => i.IsSkipped) is { } skipped)
+            return skipped.Note ?? "安装计划中有跳过项。";
+        if (!HasAnythingToInstall) return "没有可安装的模组。";
+        if (!string.IsNullOrWhiteSpace(expectedUniqueId) && !CanInstallMod(expectedUniqueId))
+            return $"压缩包中没有要找回的模组 {expectedUniqueId}。";
+        if (HasMissingPrerequisites) return DependencyText;
+        return Items.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Note))?.Note;
+    }
 
     /// <summary>标题用：安装 3 个模组（跳过 1 个）。</summary>
     public string Title => SkipCount == 0

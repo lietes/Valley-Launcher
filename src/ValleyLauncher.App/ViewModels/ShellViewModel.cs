@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Windows.Threading;
 using ValleyLauncher.App.Nexus;
 using ValleyLauncher.App.Theme;
 using ValleyLauncher.App.Views;
+using ValleyLauncher.Core.Downloads;
 using ValleyLauncher.Core.Game;
 using ValleyLauncher.Core.Models;
 using ValleyLauncher.Core.Mods;
@@ -21,18 +23,18 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly ThemeManager _theme;
     private readonly SettingsStore _store;
     private readonly IProfileService _profiles;
-    private readonly IModScanner _scanner;
     private readonly DiscoverPageViewModel _discoverPage;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private ProfileState _profileState;
     private PageViewModel _currentPage;
+    private bool _returnToMissingModsAfterEnqueue;
 
-    public ShellViewModel(AppSettings settings, ThemeManager theme, SettingsStore store, IGameLocator gameLocator, IModScanner scanner, IModEnabler enabler, IModInstaller installer, IProfileService profiles, IGameLauncher launcher, NexusServices nexus)
+    public ShellViewModel(AppSettings settings, ThemeManager theme, SettingsStore store, IGameLocator gameLocator, IModScanner scanner, IModEnabler enabler, IModInstaller installer, IProfileService profiles, IGameLauncher launcher, NexusServices nexus, IModDeleter? deleter = null, ModScanResult? initialScan = null)
     {
         _settings = settings;
         _theme = theme;
         _store = store;
         _profiles = profiles;
-        _scanner = scanner;
         Nexus = nexus;
         _profileState = profiles.Load();
 
@@ -44,34 +46,53 @@ public sealed partial class ShellViewModel : ObservableObject
             _legacyDirectory = true;
         }
 
-        SettingsPage = new SettingsPageViewModel(settings, theme, Persist, RefreshShell, gameLocator, Path.GetDirectoryName(store.FilePath)!);
+        SettingsPage = new SettingsPageViewModel(settings, theme, Persist, RefreshShell, gameLocator, Path.GetDirectoryName(store.FilePath)!, store.ReadError is null);
         TasksPage = new TasksPageViewModel(Path.GetDirectoryName(store.FilePath)!, () => SettingsPage.Game.GamePath, settings);
         SettingsPage.AttachNexus(nexus);
         TasksPage.AttachDownloads(nexus.Downloads);
 
-        ModsPage = new ModsPageViewModel(settings, scanner, enabler, installer)
+        ModsPage = new ModsPageViewModel(settings, scanner, enabler, installer, deleter)
         {
+            TasksPage = TasksPage,
             IsRunning = () => launcher.IsRunning(SettingsPage.Game),
+            SmapiVersion = () => SettingsPage.Game.SmapiVersion,
             CheckGame = () =>
             {
                 var current = gameLocator.Inspect(settings.GamePath);
                 return current.IsValid && string.Equals(current.ModsPath, settings.ModsPath, StringComparison.OrdinalIgnoreCase)
                     ? null : "请先在设置中选择有效的游戏目录。";
-            }
+            },
+            DownloadMissingModAsync = DownloadMissingModAsync,
+            InspectMissingMod = InspectMissingMod,
+            RemoveMissingMod = id => RemoveMissingModFromActiveProfile(id),
+            RemoveAllMissingMods = () => RemoveAllMissingModsFromActiveProfile(),
+            OpenModsFolder = OpenModsFolder,
+            FindModSource = id => nexus.Sources.Find(id),
+            OpenModInDiscover = OpenModInDiscover,
+            OpenFolderPath = OpenExternal
         };
 
         SettingsPage.PersistenceError = () => _persistError ?? store.LastError;
+        SettingsPage.SettingsReadError = store.ReadError;
         SettingsPage.GameChanged += OnGameChanged;
-        ModsPage.InstallationCompleted += TasksPage.Refresh;
+        ModsPage.InstallationCompleted += () => _ = TasksPage.RefreshAsync();
 
         _discoverPage = new DiscoverPageViewModel(
             nexus,
-            () => CurrentPage = SettingsPage,
+            () =>
+            {
+                SettingsPage.RequestFocusNexus();
+                CurrentPage = SettingsPage;
+            },
             () => CurrentPage = TasksPage,
             OpenExternal,
             CurrentModScan,
             TasksPage.InstallQueuedDownloadAsync,
-            () => settings.NxmAutoInstall);
+            () => settings.NxmAutoInstall)
+        {
+            OnDownloadEnqueued = HandleDiscoverDownloadEnqueued
+        };
+        DownloadTray = new DownloadTrayViewModel(TasksPage, nexus.Downloads, () => CurrentPage = TasksPage);
         ModsPage.ScanCompleted += _discoverPage.RefreshLocalInstallation;
         HomePage = new HomePageViewModel(
             settings,
@@ -80,12 +101,15 @@ public sealed partial class ShellViewModel : ObservableObject
             () => ModsPage.Snapshot(),
             () =>
             {
+                ModsPage.CloseMissingMods();
                 ModsPage.FilterIndex = 3;
                 CurrentPage = ModsPage;
             },
             goMods: () => CurrentPage = ModsPage,
             goSettings: () => CurrentPage = SettingsPage,
             goDiscover: () => CurrentPage = _discoverPage);
+
+        SettingsPage.ImportInProgress = HomePage.ImportInProgress = () => ModsPage.IsImportBusy;
 
         PrimaryPages = new ObservableCollection<PageViewModel>
         {
@@ -102,8 +126,14 @@ public sealed partial class ShellViewModel : ObservableObject
         GameVersion = "1.6.15";
         SmapiVersion = "4.0.8";
 
-        // 路径来自自动探测（已写回 settings），这里直接开扫。
-        ModsPage.Scan();
+        // 先由设置页确认最终游戏目录。只有路径与 SMAPI 版本仍匹配才复用预扫结果。
+        // 首次方案要从完整的模组列表生成，不能把扫描延后到 InitializeProfiles 之后。
+        if (initialScan is not null &&
+            string.Equals(initialScan.ModsPath, settings.ModsPath ?? "", StringComparison.OrdinalIgnoreCase) &&
+            initialScan.SmapiVersion == SettingsPage.Game.SmapiVersion)
+            ModsPage.PublishScan(initialScan);
+        else
+            ModsPage.Scan();
 
         Profiles = new ObservableCollection<ModProfile>(_profileState.Profiles);
 
@@ -115,8 +145,11 @@ public sealed partial class ShellViewModel : ObservableObject
 
         InitializeProfiles();
         ModsPage.SwitchesChanged += SaveSwitches;
+        ModsPage.ModsDeleted += OnModsDeleted;
         ModsPage.ScanCompleted += RefreshPlanHeader;
         SettingsPage.BeforeGameChange = BindLegacyDirectory;
+        Nexus.Downloads.JobChanged += OnDownloadQueueJobChanged;
+        DownloadTray.SetOnTasksPage(ReferenceEquals(_currentPage, TasksPage));
     }
 
     public ModsPageViewModel ModsPage { get; }
@@ -131,6 +164,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public TasksPageViewModel TasksPage { get; }
 
+    public DownloadTrayViewModel DownloadTray { get; }
+
     public NexusServices Nexus { get; }
 
     public DiscoverPageViewModel DiscoverPage => _discoverPage;
@@ -144,8 +179,8 @@ public sealed partial class ShellViewModel : ObservableObject
     public bool IsClassicSidebar => _settings.ClassicSidebar;
 
     /// <summary>
-    /// 「我的模组」标题右边的方案选择器只在山谷手册布局、且没开经典侧边栏时出现；
-    /// 窗格/纸页布局的方案按钮一直在左侧栏，避免重复。
+    /// 「我的模组」标题右边的方案选择器只在默认布局（Journal）、且没开经典侧边栏时出现；
+    /// 纸页布局的方案按钮一直在左侧栏，避免重复。
     /// </summary>
     public bool ShowPlanPill => IsJournalLayout && !_settings.ClassicSidebar;
 
@@ -165,35 +200,52 @@ public sealed partial class ShellViewModel : ObservableObject
                 return;
             }
 
+            if (!ReferenceEquals(value, _discoverPage))
+            {
+                _returnToMissingModsAfterEnqueue = false;
+            }
+
+            DownloadTray.SetOnTasksPage(ReferenceEquals(value, TasksPage));
+
             Raise(nameof(PrimarySelection));
             Raise(nameof(SettingsSelection));
 
             var version = ++_navigationVersion;
-            if (ScheduleRefresh is null) RefreshPage(value);
+            if (ScheduleRefresh is null) RefreshPage(value, asyncIo: false);
             else ScheduleRefresh(() =>
             {
-                if (_navigationVersion == version && CurrentPage == value) RefreshPage(value);
+                if (_navigationVersion == version && CurrentPage == value) RefreshPage(value, asyncIo: true);
             });
         }
     }
 
-    private void RefreshPage(PageViewModel page)
+    private void RefreshPage(PageViewModel page, bool asyncIo)
     {
         switch (page)
         {
-            case HomePageViewModel: RefreshHome(); break;
+            case HomePageViewModel:
+                if (asyncIo) _ = HomePage.RefreshAsync(PlanName, PlanCount);
+                else RefreshHome();
+                break;
             case DiscoverPageViewModel discover: discover.OnNavigatedTo(); break;
             case SettingsPageViewModel settings: settings.OnNavigatedTo(); break;
-            case TasksPageViewModel tasks: tasks.OnNavigatedTo(); break;
+            case TasksPageViewModel tasks: tasks.OnNavigatedTo(asyncIo); break;
         }
     }
 
     /// <summary>请求主窗口切回前台（nxm 授权后、自动下载完成时）。</summary>
     public event Action? BringToFrontRequested;
 
-    /// <summary>把一条 nxm:// 链接交给发现页；无论窗口当前在哪一页都切过去。</summary>
+    /// <summary>把一条 nxm:// 链接交给发现页；若当前在找回未找到模组且命中对应 ModId，则留在原地直接入队。</summary>
     public void HandleNxmLink(NxmLink link)
     {
+        if (CurrentPage == ModsPage && ModsPage.IsMissingModsVisible &&
+            ModsPage.MissingProfileMods.Any(m => m.NexusModId == link.ModId))
+        {
+            _ = HandleMissingModNxmLinkAsync(link);
+            return;
+        }
+
         CurrentPage = _discoverPage;
         _ = HandleNxmLinkAsync(link);
     }
@@ -206,6 +258,26 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             BringToFrontRequested?.Invoke();
         }
+    }
+
+    private void OpenModInDiscover(long modId)
+    {
+        if (modId <= 0) return;
+        ModsPage.CloseModInfo();
+        CurrentPage = _discoverPage;
+        _ = _discoverPage.OpenModAsync(modId);
+    }
+
+    private string? OpenModsFolder()
+    {
+        var path = SettingsPage.Game.ModsPath ?? _settings.ModsPath;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            return "还没有找到 Mods 文件夹，请先在设置里选择有效的游戏目录。";
+        }
+
+        OpenExternal(path);
+        return null;
     }
 
     private static void OpenExternal(string url)

@@ -74,15 +74,18 @@
     <!-- ── 自绘标题栏：整条可拖动（CaptionHeight），右侧三个按钮自己处理 ── -->
     <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="OnTitleBarMouseDown">
       <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
-        <Image Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
+        <Image x:Name="IntroStar" Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
                VerticalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-        <TextBlock Text="Valley Launcher"
+        <TextBlock x:Name="IntroTitle" Text="Valley Launcher"
                    Margin="8,0,0,0"
                    VerticalAlignment="Center"
                    FontSize="12"
                    Foreground="{DynamicResource OnFrameTertiaryBrush}" />
       </StackPanel>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0"
+      <TextBlock Text="{Binding SettingsPage.PerformanceText}" FontSize="12" FontWeight="Medium"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource OnFrameBrush}"
+                 IsHitTestVisible="False" AutomationProperties.AutomationId="FrameMonitor" />
+      <StackPanel x:Name="IntroCaption" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0"
                   shell:WindowChrome.IsHitTestVisibleInChrome="True">
         <Button Style="{StaticResource TitleBarButton}" Content="&#xE921;" Click="OnMinimizeClick" ToolTip="最小化" />
         <Button Style="{StaticResource TitleBarButton}" Content="&#xE922;" Click="OnMaximizeClick" ToolTip="最大化" />
@@ -136,9 +139,9 @@
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal">
-              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                         VerticalAlignment="Center" Width="20" />
-              <TextBlock Text="{Binding NavTitle}" FontSize="13.5" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal"
+                         Opacity="0.82" VerticalAlignment="Center" Width="22" />
+              <TextBlock Text="{Binding NavTitle}" FontSize="14" VerticalAlignment="Center" />
               <Border Background="{DynamicResource AccentBrush}" CornerRadius="8" Height="16"
                       MinWidth="16" Padding="4,0" Margin="8,0,0,0" VerticalAlignment="Center"
                       behaviors:Motion.Reveal="True"
@@ -157,9 +160,9 @@
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal">
-              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                         VerticalAlignment="Center" Width="20" />
-              <TextBlock Text="{Binding NavTitle}" FontSize="13.5" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="14" FontWeight="Normal"
+                         Opacity="0.82" VerticalAlignment="Center" Width="22" />
+              <TextBlock Text="{Binding NavTitle}" FontSize="14" VerticalAlignment="Center" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
@@ -168,16 +171,19 @@
 
     </behaviors:NavigationPanel>
 
-    <!-- ── 内容：一张纸。窗格布局下浮起，纸页布局下贴边 ──── -->
+    <!-- ── 内容：一张纸。纸页布局下贴边展示 ──────────────── -->
     <!-- 背景图只在「内容」这一块铺，侧栏保持实色（和预览版一致） -->
-    <Border Grid.Column="1" Background="{DynamicResource ContentBackdropBrush}"
+    <Border Grid.Column="1" x:Name="IntroPaper" Background="{DynamicResource ContentBackdropBrush}"
             CornerRadius="{DynamicResource ShellBackdropRadius}" ClipToBounds="True">
       <Border
               Background="{DynamicResource PaperBackdropBrush}"
               Margin="{DynamicResource ShellContentMargin}"
               CornerRadius="{DynamicResource ShellPanelRadius}"
               >
-        <behaviors:PageDeck Page="{Binding CurrentPage}" />
+        <Grid>
+          <behaviors:PageDeck Page="{Binding CurrentPage}" />
+          <views:DownloadTrayOverlay DataContext="{Binding DownloadTray}" />
+        </Grid>
       </Border>
       </Border>
     </Grid>

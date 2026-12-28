@@ -13,106 +13,54 @@ namespace ValleyLauncher.App.Nexus;
 /// </summary>
 public static class InstallFlow
 {
-    /// <summary>Runs the preview for manually chosen archives. Returns true when the plan was executed.</summary>
-    public static bool RunArchives(Window? owner, ModsPageViewModel page, IReadOnlyList<string> archives)
+    public static async Task<bool> RunArchivesAsync(Window? owner, ModsPageViewModel page, IReadOnlyList<string> archives)
     {
-        if (archives.Count == 0)
-        {
-            return false;
-        }
-
-        var plan = page.PrepareImport(archives, out var error);
-        if (plan is null)
-        {
-            Show(owner, error ?? "没能从压缩包里读出模组。");
-            return false;
-        }
-
-        return PreviewAndExecute(owner, page, plan, null, null);
+        var result = await page.ImportAsync(archives, plan => Confirm(owner, plan));
+        if (!result.Success && result.Status != InstallStatus.Cancelled) Show(owner, result.Summary);
+        return result.Success;
     }
 
-    /// <summary>Runs the preview for a finished download and records where the mod came from.</summary>
-    public static bool RunDownload(
-        Window? owner,
-        ModsPageViewModel page,
-        IModSourceStore sources,
-        DownloadJob job)
+    public static async Task<bool> RunDownloadAsync(Window? owner, ModsPageViewModel page,
+        IModSourceStore sources, DownloadJob job)
     {
-        if (string.IsNullOrWhiteSpace(job.FilePath) || !File.Exists(job.FilePath))
-        {
-            Show(owner, "下载文件不存在，可能被移走或删除了。");
-            return false;
-        }
-
-        var plan = page.PrepareImport([job.FilePath], out var error);
-        if (plan is null)
-        {
-            Show(owner, error ?? "没能从压缩包里读出模组。");
-            return false;
-        }
-
-        var request = new NexusDownloadRequest(
-            job.ModId,
-            job.FileId,
-            job.ModName,
-            job.FileName,
-            job.FileVersion,
-            job.Category,
-            job.ExpectedBytes,
-            job.Extension);
-        return PreviewAndExecute(owner, page, plan, sources, request);
+        var result = await InstallDownloadAsync(owner, page, sources, job, automatic: false);
+        if (!result.Success && result.Status != InstallStatus.Cancelled) Show(owner, result.Summary);
+        return result.Success;
     }
 
-    /// <summary>
-    /// 自动安装：跳过预览窗口，直接把下载好的压缩包安装到 Mods。
-    /// 只在用户开启「下载后自动安装」时使用。
-    /// </summary>
-    public static (bool Success, string? Error) RunDownloadAutomatically(
-        ModsPageViewModel page,
-        IModSourceStore sources,
-        DownloadJob job)
+    public static async Task<(bool Success, string? Error)> RunDownloadAutomaticallyAsync(
+        ModsPageViewModel page, IModSourceStore sources, DownloadJob job)
     {
-        if (string.IsNullOrWhiteSpace(job.FilePath) || !File.Exists(job.FilePath))
-        {
-            return (false, "下载文件不存在，可能被移走或删除了。");
-        }
-
-        var plan = page.PrepareImport([job.FilePath], out var error);
-        if (plan is null)
-        {
-            return (false, error ?? "没能从压缩包里读出模组。");
-        }
-
-        if (!plan.HasAnythingToInstall || plan.SkipCount > 0 || plan.HasMissingPrerequisites)
-        {
-            var reason = plan.Items.FirstOrDefault(i => i.IsSkipped)?.Note ?? plan.DependencyText;
-            var message = plan.HasAnythingToInstall
-                ? $"请手动确认安装。{reason}" : $"没有可安装的模组。{reason}";
-            page.CancelImport(plan);
-            page.ShowFailure(message);
-            return (false, message);
-        }
-
-        var result = page.ApplyImport(plan);
-        var request = new NexusDownloadRequest(
-            job.ModId,
-            job.FileId,
-            job.ModName,
-            job.FileName,
-            job.FileVersion,
-            job.Category,
-            job.ExpectedBytes,
-            job.Extension);
-        RecordSources(sources, result, request);
+        var result = await InstallDownloadAsync(null, page, sources, job, automatic: true);
         return (result.Success, result.Success ? null : result.Summary);
     }
 
-    private static bool PreviewAndExecute(
-        Window? owner,
-        ModsPageViewModel page,
-        InstallPlan plan,
-        IModSourceStore? sources,
-        NexusDownloadRequest? source)
+    private static async Task<InstallResult> InstallDownloadAsync(Window? owner, ModsPageViewModel page,
+        IModSourceStore sources, DownloadJob job, bool automatic)
+    {
+        if (string.IsNullOrWhiteSpace(job.FilePath) || !File.Exists(job.FilePath))
+            return new InstallResult { Status = InstallStatus.Failed, Errors = ["下载文件不存在，可能被移走或删除了。"] };
+
+        bool Preview(InstallPlan plan)
+        {
+            if (page.TasksPage?.DownloadTargetWarning(job) is not null)
+                plan = plan with { Warnings = ["下载时的方案或游戏目录已变化，请确认要安装到当前方案。", .. plan.Warnings] };
+            if (job.RequiresFileConfirmation)
+                plan = plan with { Warnings = ["文件与找回记录不一致，请确认所选变体。", .. plan.Warnings] };
+            return Confirm(owner, plan);
+        }
+
+        string? CheckTarget() => page.TasksPage is { } tasks
+            ? tasks.AutoInstallBlockReason(job) : "无法确认下载目标，请手动安装。";
+        return await page.ImportAsync([job.FilePath], automatic ? null : Preview,
+            automatic ? CheckTarget : null, job.ExpectedUniqueId, result =>
+            {
+                RecordSources(sources, result, job);
+                return sources.LastError;
+            });
+    }
+
+    private static bool Confirm(Window? owner, InstallPlan plan)
     {
         var window = new InstallPlanWindow(plan);
         if (owner is not null)
@@ -120,29 +68,10 @@ public static class InstallFlow
             window.Owner = owner;
             window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         }
-
-        try
-        {
-            if (window.ShowDialog() != true || !window.Confirmed)
-            {
-                page.CancelImport(plan);
-                return false;
-            }
-        }
-        catch
-        {
-            page.CancelImport(plan);
-            throw;
-        }
-
-        var result = page.ApplyImport(plan);
-        if (sources is not null && source is not null)
-            RecordSources(sources, result, source);
-        if (!result.Success) Show(owner, result.Summary);
-        return result.Success;
+        return window.ShowDialog() == true && window.Confirmed;
     }
 
-    private static void RecordSources(IModSourceStore sources, InstallResult result, NexusDownloadRequest source)
+    private static void RecordSources(IModSourceStore sources, InstallResult result, DownloadJob source)
     {
         var installedAt = DateTimeOffset.UtcNow;
         var records = result.Written

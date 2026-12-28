@@ -10,10 +10,11 @@
   <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="34,26,34,30" MaxWidth="1020" HorizontalAlignment="Stretch">
 
-      <TextBlock Text="ACTIVITY LOG" Style="{StaticResource Eyebrow}" />
-      <DockPanel LastChildFill="False" Margin="0,8,0,0">
+      <DockPanel LastChildFill="False">
         <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource PageTitle}" />
-        <Button DockPanel.Dock="Right" Content="刷新记录" Style="{StaticResource SecondaryButton}"
+        <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}"
+                Width="30" Height="30" FontSize="14" behaviors:Motion.SpinOnClick="True"
+                ToolTip="刷新记录" AutomationProperties.Name="刷新记录"
                 Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
       </DockPanel>
       <TextBlock Style="{StaticResource PageSubtitle}" Text="{Binding Subtitle}" />

@@ -69,11 +69,11 @@ public sealed class NavigationPanel : Grid
 
         var from = _offset.Y; // 快速连点时从屏幕上这一帧接续，不重播上一段。
         var distance = Math.Abs(at.Y - from);
-        var journal = item.ActualHeight > 42;
+        var journal = item.ActualHeight > 41;
         _selection.Width = item.ActualWidth;
         _selection.Height = item.ActualHeight;
-        _selection.CornerRadius = new CornerRadius(journal ? 10 : 6);
-        _rail.Margin = new Thickness(0, journal ? 14 : 9, 0, journal ? 14 : 9);
+        _selection.CornerRadius = new CornerRadius(journal ? 9 : 6);
+        _rail.Margin = new Thickness(0, journal ? 11 : 9, 0, journal ? 11 : 9);
         _selection.Visibility = Visibility.Visible;
         _offset.X = at.X;
         _offset.Y = at.Y;

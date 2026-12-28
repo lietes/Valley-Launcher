@@ -8,9 +8,9 @@
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
   </Style>
   <Style x:Key="PageSubtitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-    <Setter Property="Margin" Value="0,8,0,0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+    <Setter Property="Margin" Value="0,6,0,0" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -36,20 +36,20 @@
   </Style>
   <Style x:Key="FocusOutline" TargetType="Control">
     <Setter Property="Template"><Setter.Value><ControlTemplate>
-      <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="10" Margin="-3" />
+      <Border BorderBrush="{DynamicResource AccentLineBrush}" BorderThickness="1.5" CornerRadius="10" Opacity="0.7" />
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="PlanButton" TargetType="Button">
-    <Setter Property="Height" Value="66" /><Setter Property="Padding" Value="14,0" />
+    <Setter Property="Height" Value="58" /><Setter Property="Padding" Value="13,0" />
     <Setter Property="Cursor" Value="Hand" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Foreground" Value="{DynamicResource OnFrameBrush}" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusOutline}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-        <Border x:Name="bd" Background="{DynamicResource FrameAltBrush}" BorderBrush="{DynamicResource OnFrameLineBrush}" BorderThickness="1" CornerRadius="12" />
-        <Border x:Name="hover" Margin="1" CornerRadius="12" Background="{DynamicResource NavPillBrush}" Opacity="0"
+        <Border x:Name="bd" Background="{DynamicResource FrameAltBrush}" BorderBrush="{DynamicResource OnFrameLineBrush}" BorderThickness="1" CornerRadius="10" />
+        <Border x:Name="hover" Margin="1" CornerRadius="10" Background="{DynamicResource NavPillBrush}" Opacity="0"
                 behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
-        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="12" Opacity="0"
+        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="10" Opacity="0"
                 behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
         <Border Padding="1"><ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Stretch" /></Border>
       </Grid>
@@ -59,15 +59,15 @@
     <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ListBoxItem">
-      <Setter Property="Height" Value="47" /><Setter Property="Margin" Value="0,4,0,0" />
+      <Setter Property="Height" Value="44" /><Setter Property="Margin" Value="0,3,0,0" />
       <Setter Property="Cursor" Value="Hand" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="AutomationProperties.Name" Value="{Binding NavTitle}" />
       <Setter Property="Foreground" Value="{DynamicResource OnFrameSecondaryBrush}" />
-      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusOutline}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Grid Background="Transparent">
-          <Border x:Name="hover" CornerRadius="10" Background="{DynamicResource NavPillHoverBrush}" Opacity="0" />
-          <ContentPresenter x:Name="navContent" Margin="16,0" VerticalAlignment="Center" />
+          <Border x:Name="hover" CornerRadius="9" Background="{DynamicResource NavPillHoverBrush}" Opacity="0" />
+          <ContentPresenter x:Name="navContent" Margin="14,0" VerticalAlignment="Center" />
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="behaviors:Motion.Lit" Value="True" /><Setter Property="Foreground" Value="{DynamicResource OnFrameBrush}" /></Trigger>
@@ -78,16 +78,16 @@
     </Style></Setter.Value></Setter>
   </Style>
   <Style x:Key="PrimaryButton" TargetType="Button">
-    <Setter Property="Height" Value="{DynamicResource ControlHeight}" /><Setter Property="Padding" Value="20,0" />
+    <Setter Property="Height" Value="{DynamicResource ControlHeight}" /><Setter Property="Padding" Value="15,0" />
     <Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" /><Setter Property="Background" Value="{DynamicResource AccentBrush}" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusOutline}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" />
-        <Border x:Name="hover" CornerRadius="10" Background="{DynamicResource AccentHoverBrush}" Opacity="0"
+        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" />
+        <Border x:Name="hover" CornerRadius="8" Background="{DynamicResource AccentHoverBrush}" Opacity="0"
                 behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
-        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="10" Opacity="0"
+        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="8" Opacity="0"
                 behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center" />
       </Grid>
@@ -96,16 +96,50 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style TargetType="ToolTip">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="HasDropShadow" Value="False" />
+    <Setter Property="VerticalOffset" Value="6" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Grid Margin="8,4,8,10" UseLayoutRounding="True" SnapsToDevicePixels="True">
+            <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="9" IsHitTestVisible="False">
+              <Border.Effect>
+                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.18" Direction="270" Color="Black" />
+              </Border.Effect>
+            </Border>
+            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource LineStrongBrush}"
+                    BorderThickness="1" CornerRadius="9">
+              <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                    <Setter Property="MaxWidth" Value="340" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
-    <Setter Property="FontWeight" Value="Normal" /><Setter Property="Padding" Value="16,0" />
+    <Setter Property="FontWeight" Value="Normal" /><Setter Property="Padding" Value="13,0" />
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /><Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10" />
-        <Border x:Name="hover" Margin="1" CornerRadius="10" Background="{DynamicResource HoverBrush}" Opacity="0"
+        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" />
+        <Border x:Name="hover" Margin="1" CornerRadius="8" Background="{DynamicResource HoverBrush}" Opacity="0"
                 behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
-        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="10" Opacity="0"
+        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="8" Opacity="0"
                 behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
         <Border Padding="1"><ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center" /></Border>
       </Grid>
@@ -114,15 +148,72 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="IconButton" TargetType="Button">
+    <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" /><Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="FontFamily" Value="Segoe MDL2 Assets" /><Setter Property="FontSize" Value="14" />
+    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Grid Background="Transparent" behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+        <Border x:Name="hoverBg" CornerRadius="7" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <Border CornerRadius="7" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="hoverBg" Property="Opacity" Value="1" /><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="RowIconButton" TargetType="Button">
+    <Setter Property="Width" Value="26" /><Setter Property="Height" Value="26" /><Setter Property="Padding" Value="0" />
+    <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="FontFamily" Value="Segoe MDL2 Assets" /><Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" /><Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Grid Background="Transparent" behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+        <Border x:Name="hoverBg" CornerRadius="6" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <Border CornerRadius="6" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="hoverBg" Property="Opacity" Value="1" /><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="RowDangerIconButton" TargetType="Button" BasedOn="{StaticResource RowIconButton}">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Grid Background="Transparent" behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+        <Border x:Name="hoverBg" CornerRadius="6" Background="{DynamicResource ErrWeakBrush}" Opacity="0"
+                behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <Border CornerRadius="6" Background="{DynamicResource ErrBrush}" Opacity="0"
+                behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
+        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource ErrBrush}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="hoverBg" Property="Opacity" Value="1" /><Setter Property="Foreground" Value="{DynamicResource ErrBrush}" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="ActionCard" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-    <Setter Property="Height" Value="132" /><Setter Property="Padding" Value="20" />
+    <Setter Property="Height" Value="130" /><Setter Property="Padding" Value="18,16" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="14" />
-        <Border x:Name="hover" Margin="1" CornerRadius="14" Background="{DynamicResource HoverBrush}" Opacity="0"
+        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" />
+        <Border x:Name="hover" Margin="1" CornerRadius="12" Background="{DynamicResource HoverBrush}" Opacity="0"
                 behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
-        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="14" Opacity="0"
+        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="12" Opacity="0"
                 behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False" />
         <Border Padding="1"><ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" /></Border>
       </Grid>
@@ -131,27 +222,46 @@
   </Style>
   <Style x:Key="Card" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="16" /><Setter Property="Padding" Value="24" />
+    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="18" />
   </Style>
   <Style x:Key="RowDivider" TargetType="Border"><Setter Property="Height" Value="1" /><Setter Property="Background" Value="{DynamicResource LineBrush}" /></Style>
+  <Style x:Key="SegListItem" TargetType="ListBoxItem">
+    <Setter Property="Height" Value="30" /><Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+      <Grid Background="Transparent">
+        <Border x:Name="hover" CornerRadius="7" Background="{DynamicResource HoverBrush}" Opacity="0" />
+        <ContentPresenter Margin="12,0" VerticalAlignment="Center" HorizontalAlignment="Center" />
+      </Grid>
+      <ControlTemplate.Triggers>
+        <MultiTrigger>
+          <MultiTrigger.Conditions>
+            <Condition Property="IsMouseOver" Value="True" />
+            <Condition Property="IsEnabled" Value="True" />
+          </MultiTrigger.Conditions>
+          <Setter TargetName="hover" Property="behaviors:Motion.Lit" Value="True" />
+        </MultiTrigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="hover" Property="behaviors:Motion.Lit" Value="False" /><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="SegList" TargetType="ListBox">
     <Setter Property="Background" Value="{DynamicResource SurfaceAlt2Brush}" /><Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="4" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="Padding" Value="3" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter.Value></Setter>
-    <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ListBoxItem">
-      <Setter Property="Height" Value="32" /><Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="12.5" /><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Grid Background="Transparent">
-          <Border x:Name="hover" CornerRadius="8" Background="{DynamicResource HoverBrush}" Opacity="0" />
-          <ContentPresenter Margin="13,0" VerticalAlignment="Center" HorizontalAlignment="Center" />
-        </Grid>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="behaviors:Motion.Lit" Value="True" /></Trigger>
-          <Trigger Property="IsSelected" Value="True"><Setter TargetName="hover" Property="behaviors:Motion.Lit" Value="False" /><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style></Setter.Value></Setter>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" CornerRadius="11" Padding="{TemplateBinding Padding}"><behaviors:SegmentedPanel PillBackground="{DynamicResource SurfaceAltBrush}" PillCornerRadius="8"><ItemsPresenter /></behaviors:SegmentedPanel></Border></ControlTemplate></Setter.Value></Setter>
+    <Setter Property="ItemContainerStyle" Value="{StaticResource SegListItem}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}"><behaviors:SegmentedPanel PillBackground="{DynamicResource SurfaceAltBrush}" PillCornerRadius="7"><ItemsPresenter /></behaviors:SegmentedPanel></Border></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="PaletteSegList" TargetType="ListBox" BasedOn="{StaticResource SegList}">
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SegListItem}">
+          <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
+          <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+          <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        </Style>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style x:Key="PathBox" TargetType="TextBox">
     <Setter Property="Height" Value="{DynamicResource ControlHeight}" /><Setter Property="VerticalContentAlignment" Value="Center" />
@@ -167,6 +277,25 @@
           <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
         </Border>
       </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="SecretBox" TargetType="PasswordBox">
+    <Setter Property="Height" Value="{DynamicResource ControlHeight}" /><Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" /><Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" /><Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox">
+      <Grid>
+        <Border x:Name="bd" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource LineStrongBrush}" BorderThickness="1" CornerRadius="9" />
+        <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.2" CornerRadius="9" Opacity="0" IsHitTestVisible="False"
+                behaviors:Motion.Lit="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource TemplatedParent}}" />
+        <Border Padding="1">
+          <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55" /></Trigger>
+      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <!-- 多选方框：14×14，选中时填充强调色 -->
@@ -232,6 +361,76 @@
               <Setter Property="Opacity" Value="0.5" />
             </Trigger>
           </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- 整卡可点击折叠区（默认布局内边距 18，配合 Card Padding="0" ClipToBounds="True"） -->
+  <Style x:Key="CardExpander" TargetType="Expander">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Expander">
+          <StackPanel>
+            <ToggleButton x:Name="HeaderSite"
+                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                          Cursor="Hand" FocusVisualStyle="{x:Null}"
+                          Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalContentAlignment="Center">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Grid Background="Transparent">
+                    <Border Background="{DynamicResource HoverBrush}" Opacity="0"
+                            behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
+                            IsHitTestVisible="False" />
+                    <Border Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+                            behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                            IsHitTestVisible="False" />
+                    <DockPanel Margin="18,15">
+                      <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11"
+                              Background="{DynamicResource SurfaceAlt2Brush}"
+                              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                              Margin="0,0,10,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="Chevron" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   RenderTransformOrigin="0.5,0.5"
+                                   behaviors:Motion.RotateTo="0" />
+                      </Border>
+                      <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left" RecognizesAccessKey="True" />
+                    </DockPanel>
+                  </Grid>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="Chevron" Property="behaviors:Motion.RotateTo" Value="180" />
+                      <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+              <ContentPresenter ContentSource="Header" Content="{TemplateBinding Header}"
+                                ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                ContentStringFormat="{TemplateBinding HeaderStringFormat}" />
+            </ToggleButton>
+            <Border x:Name="ExpandClip" ClipToBounds="True" Visibility="Collapsed"
+                    behaviors:Motion.ExpandOpen="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}">
+              <StackPanel>
+                <Border Height="1" Background="{DynamicResource LineBrush}" Margin="18,0" />
+                <ContentPresenter x:Name="ExpandSite" Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Margin="18,18,18,18"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

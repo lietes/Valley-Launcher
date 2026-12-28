@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using ValleyLauncher.App.Behaviors;
 using ValleyLauncher.Core.Mods;
@@ -23,6 +25,14 @@ public partial class ModsView : UserControl
         AllowDrop = true;
         DragOver += OnDragOver;
         Drop += OnDrop;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && Page?.HasActiveModInfo == true)
+            {
+                Page.CloseModInfo();
+                e.Handled = true;
+            }
+        };
 
         // ListBox 的滚动条是模板里生成的，XAML 挂不上附加属性，等布局好了再找出来。
         Loaded += (_, _) =>
@@ -38,16 +48,128 @@ public partial class ModsView : UserControl
     {
         if (ReferenceEquals(_observedPage, page)) return;
         if (_observedPage is not null)
+        {
             _observedPage.PropertyChanged -= OnPagePropertyChanged;
+            _observedPage.FilterChanged -= OnFilterChanged;
+        }
         _observedPage = page;
         if (_observedPage is not null)
+        {
             _observedPage.PropertyChanged += OnPagePropertyChanged;
+            _observedPage.FilterChanged += OnFilterChanged;
+        }
+    }
+
+    private void OnFilterChanged()
+    {
+        if (IsVisible && _observedPage?.IsModListVisible == true)
+            Motion.StaggerItems(PageScroll, maxItems: 12, stepMs: 18, fromY: 14, durationMs: 235);
     }
 
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ModsPageViewModel.FilterIndex) && IsVisible)
-            Motion.FadeIn(PageScroll, 0.78, 125);
+        if (e.PropertyName == nameof(ModsPageViewModel.IsMissingModsVisible) && IsVisible)
+        {
+            if (_observedPage?.IsMissingModsVisible == true)
+            {
+                MissingModsScroll.ScrollToTop();
+                PlayMissingModalEnter();
+            }
+            else
+            {
+                ModalBackdrop.BeginAnimation(OpacityProperty, null);
+                ModalBackdrop.Opacity = 1;
+                Motion.SnapTransform(ModalDialog);
+            }
+        }
+        else if (e.PropertyName == nameof(ModsPageViewModel.HasActiveModInfo) && IsVisible)
+        {
+            if (_observedPage?.HasActiveModInfo == true)
+            {
+                ModInfoScroll.ScrollToTop();
+                PlayModInfoModalEnter();
+            }
+            else
+            {
+                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
+                ModInfoBackdrop.Opacity = 1;
+                Motion.SnapTransform(ModInfoDialog);
+            }
+        }
+    }
+
+    private void PlayMissingModalEnter()
+    {
+        Motion.AfterLayout(
+            ModalDialog,
+            prepare: () =>
+            {
+                ModalBackdrop.BeginAnimation(OpacityProperty, null);
+                ModalBackdrop.Opacity = 0;
+                Motion.PrepareTransform(ModalDialog, fromX: 0, fromY: 14, fromScale: 0.96);
+            },
+            start: () =>
+            {
+                ModalBackdrop.Opacity = 1;
+                ModalBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(165))
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                });
+                Motion.AnimateTransform(ModalDialog, fromX: 0, fromY: 14, fromScale: 0.96, delayMs: 0, opacityMs: 185, moveMs: 245);
+            },
+            snap: () =>
+            {
+                ModalBackdrop.BeginAnimation(OpacityProperty, null);
+                ModalBackdrop.Opacity = 1;
+                Motion.SnapTransform(ModalDialog);
+            });
+    }
+
+    private void PlayModInfoModalEnter()
+    {
+        Motion.AfterLayout(
+            ModInfoDialog,
+            prepare: () =>
+            {
+                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
+                ModInfoBackdrop.Opacity = 0;
+                Motion.PrepareTransform(ModInfoDialog, fromX: 0, fromY: 14, fromScale: 0.96);
+            },
+            start: () =>
+            {
+                ModInfoBackdrop.Opacity = 1;
+                ModInfoBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(165))
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                });
+                Motion.AnimateTransform(ModInfoDialog, fromX: 0, fromY: 14, fromScale: 0.96, delayMs: 0, opacityMs: 185, moveMs: 245);
+            },
+            snap: () =>
+            {
+                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
+                ModInfoBackdrop.Opacity = 1;
+                Motion.SnapTransform(ModInfoDialog);
+            });
+    }
+
+    private void OnModalBackdropClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, ModalBackdrop))
+        {
+            Page?.CloseMissingMods();
+            e.Handled = true;
+        }
+    }
+
+    private void OnModInfoBackdropClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, ModInfoBackdrop))
+        {
+            Page?.CloseModInfo();
+            e.Handled = true;
+        }
     }
 
     private void AttachSmoothScroll()
@@ -90,7 +212,7 @@ public partial class ModsView : UserControl
     private ModsPageViewModel? Page => DataContext as ModsPageViewModel;
 
     /// <summary>「导入模组」：选 zip → 预览 → 确认后写入。</summary>
-    private void OnImportClick(object sender, RoutedEventArgs e)
+    private async void OnImportClick(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -106,7 +228,7 @@ public partial class ModsView : UserControl
                 return;
             }
 
-            RunImport(dialog.FileNames);
+            await RunImportAsync(dialog.FileNames);
         }
         catch (Exception ex)
         {
@@ -143,11 +265,11 @@ public partial class ModsView : UserControl
 
         e.Handled = true;
         // 脱离 OLE Drop 回调再解压与弹模态预览框，避免阻塞资源管理器等拖放源进程。
-        Dispatcher.BeginInvoke(() =>
+        Dispatcher.BeginInvoke(async () =>
         {
             try
             {
-                RunImport(paths);
+                await RunImportAsync(paths);
             }
             catch (Exception ex)
             {
@@ -168,14 +290,14 @@ public partial class ModsView : UserControl
     }
 
     /// <summary>预览 → 用户确认 → 写磁盘 → 重扫（与下载队列共用同一套流程）。</summary>
-    private void RunImport(IReadOnlyList<string> archives)
+    private async Task RunImportAsync(IReadOnlyList<string> archives)
     {
         if (Page is not { } page || archives.Count == 0)
         {
             return;
         }
 
-        InstallFlow.RunArchives(Window.GetWindow(this), page, archives);
+        await InstallFlow.RunArchivesAsync(Window.GetWindow(this), page, archives);
     }
 
     /// <summary>解压/写入过程中的意外一律落成页面上的红字，不要把整个程序带走。</summary>
@@ -183,7 +305,6 @@ public partial class ModsView : UserControl
     {
         if (Page is { } page)
         {
-            page.CancelImportSafely();
             page.ShowFailure("导入失败：" + ex.Message);
         }
 

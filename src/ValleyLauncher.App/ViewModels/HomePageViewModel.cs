@@ -139,11 +139,44 @@ public sealed class HomePageViewModel : PageViewModel
         Raise(nameof(IssueCount));
     }
 
+    private int _refreshVersion;
+
     public void Refresh(string planName, int planCount)
     {
+        _refreshVersion++;
         RefreshMods(planName, planCount);
 
         var game = _locator.Inspect(_settings.GamePath);
+        ApplyGameState(game, _launcher.IsRunning(game));
+    }
+
+    /// <summary>切回主页时把目录探测和进程检查挪到后台线程，不阻塞切页动画。</summary>
+    internal async Task RefreshAsync(string planName, int planCount)
+    {
+        var version = ++_refreshVersion;
+        RefreshMods(planName, planCount);
+        var path = _settings.GamePath;
+
+        (GameInstallation Game, bool Running) result;
+        try
+        {
+            result = await Task.Run(() =>
+            {
+                var game = _locator.Inspect(path);
+                return (game, _launcher.IsRunning(game));
+            });
+        }
+        catch
+        {
+            return;
+        }
+
+        if (version != _refreshVersion) return;
+        ApplyGameState(result.Game, result.Running);
+    }
+
+    private void ApplyGameState(GameInstallation game, bool running)
+    {
         if (NeedsGamePath && game.IsValid)
         {
             NeedsGamePath = false;
@@ -155,7 +188,7 @@ public sealed class HomePageViewModel : PageViewModel
         _smapiText = game.HasSmapi ? $"SMAPI {game.SmapiVersion ?? "版本未知"}" : "未检测到 SMAPI";
         Raise(nameof(SmapiText));
 
-        IsGameRunning = _launcher.IsRunning(game);
+        IsGameRunning = running;
         if (!IsGameRunning && (StatusText == "游戏正在运行。" || StatusText.StartsWith("已启动 ")))
             StatusText = string.Empty;
         if (IsGameRunning)
@@ -167,8 +200,17 @@ public sealed class HomePageViewModel : PageViewModel
         Raise(nameof(HasStatus));
     }
 
+    internal Func<bool>? ImportInProgress { get; set; }
+
     private void Launch(bool useSmapi)
     {
+        if (ImportInProgress?.Invoke() == true)
+        {
+            StatusText = "正在安装模组，请在完成后启动游戏。";
+            StatusIsError = true;
+            Raise(nameof(HasStatus));
+            return;
+        }
         var game = _locator.Inspect(_settings.GamePath);
         var outcome = _launcher.Launch(game, useSmapi);
 

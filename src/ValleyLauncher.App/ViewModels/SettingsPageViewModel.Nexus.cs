@@ -19,6 +19,27 @@ public sealed partial class SettingsPageViewModel
     private bool _nexusMessageIsError;
     private string? _nxmMessage;
 
+    internal event Action? FocusNexusRequested;
+
+    internal bool PendingFocusNexus { get; private set; }
+
+    public void RequestFocusNexus()
+    {
+        PendingFocusNexus = true;
+        FocusNexusRequested?.Invoke();
+    }
+
+    internal bool ConsumePendingFocusNexus()
+    {
+        if (!PendingFocusNexus)
+        {
+            return false;
+        }
+
+        PendingFocusNexus = false;
+        return true;
+    }
+
     public void AttachNexus(NexusServices nexus)
     {
         _nexus = nexus;
@@ -29,6 +50,8 @@ public sealed partial class SettingsPageViewModel
 
     public void OnNavigatedTo()
     {
+        Raise(nameof(StartupIntroHint));
+        PreviewIntroCommand.RaiseCanExecuteChanged();
         UpdateNexusState();
         UpdateNxmState();
     }
@@ -303,6 +326,8 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
+    internal string? SettingsReadError { get; set; }
+
     public bool NxmProtocolEnabled
     {
         get => _settings.NxmProtocolEnabled;
@@ -310,6 +335,13 @@ public sealed partial class SettingsPageViewModel
         {
             if (_settings.NxmProtocolEnabled == value)
             {
+                return;
+            }
+
+            if (SettingsReadError is { } reason)
+            {
+                NxmMessage = reason + " 恢复设置并重新启动后才能更改协议关联。";
+                Raise(nameof(NxmProtocolEnabled));
                 return;
             }
 

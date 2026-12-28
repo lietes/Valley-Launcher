@@ -13,7 +13,9 @@ public enum ModIssueKind
     DependencyTooOld,
 
     /// <summary>同一个 UniqueID 出现了不止一次。</summary>
-    DuplicateUniqueId
+    DuplicateUniqueId,
+    InvalidEntryDll,
+    SmapiTooOld
 }
 
 public enum ModIssueSeverity
@@ -30,6 +32,7 @@ public sealed record ModIssue(ModIssueKind Kind, string Message, string? Detail 
         ModIssueKind.BrokenManifest => ModIssueSeverity.Error,
         ModIssueKind.MissingDependency => ModIssueSeverity.Error,
         ModIssueKind.DependencyTooOld => ModIssueSeverity.Error,
+        ModIssueKind.InvalidEntryDll or ModIssueKind.SmapiTooOld => ModIssueSeverity.Error,
         _ => ModIssueSeverity.Warning
     };
 
@@ -40,6 +43,8 @@ public sealed record ModIssue(ModIssueKind Kind, string Message, string? Detail 
         ModIssueKind.MissingDependency => "缺少前置",
         ModIssueKind.DependencyTooOld => "版本不符",
         ModIssueKind.DuplicateUniqueId => "UniqueID 重复",
+        ModIssueKind.InvalidEntryDll => "入口异常",
+        ModIssueKind.SmapiTooOld => "SMAPI 过低",
         _ => "有问题"
     };
 }

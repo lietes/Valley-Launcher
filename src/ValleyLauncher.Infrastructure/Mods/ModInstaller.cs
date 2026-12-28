@@ -20,7 +20,7 @@ public sealed class ModInstaller : IModInstaller
 
     public ModInstaller(IModScanner scanner) => _scanner = scanner;
 
-    public InstallPlan? CreatePlan(string modsPath, IEnumerable<string> archives, out string? error)
+    public InstallPlan? CreatePlan(string modsPath, IEnumerable<string> archives, out string? error, string? smapiVersion = null)
     {
         error = null;
 
@@ -30,13 +30,28 @@ public sealed class ModInstaller : IModInstaller
             return null;
         }
 
+        // 暂存目录尽量和 Mods 同盘：同盘 Directory.Move 是瞬时的，跨盘要整目录复制。
+        // 放在备份根下面的 .staging，装完就删；万一那里不可写再退回临时目录。
+        var staging = CreateStaging(GetBackupRoot(modsPath), out var stagingNote);
+        try
+        {
+            return BuildPlan(modsPath, archives, staging, stagingNote, smapiVersion, out error);
+        }
+        catch
+        {
+            TryDelete(staging);
+            throw;
+        }
+    }
+
+    private InstallPlan? BuildPlan(string modsPath, IEnumerable<string> archives, string staging,
+        string? stagingNote, string? smapiVersion, out string? error)
+    {
+        error = null;
         var warnings = new List<string>();
         var items = new List<InstallPlanItem>();
         var manifests = new Dictionary<string, ModManifest>(StringComparer.OrdinalIgnoreCase);
 
-        // 暂存目录尽量和 Mods 同盘：同盘 Directory.Move 是瞬时的，跨盘要整目录复制。
-        // 放在备份根下面的 .staging，装完就删；万一那里不可写再退回临时目录。
-        var staging = CreateStaging(GetBackupRoot(modsPath), out var stagingNote);
         if (stagingNote is not null)
         {
             warnings.Add(stagingNote);
@@ -85,7 +100,7 @@ public sealed class ModInstaller : IModInstaller
 
             foreach (var folder in folders)
             {
-                var item = BuildItem(folder, modsPath, installed, reserved, out var manifest);
+                var item = BuildItem(folder, modsPath, installed, reserved, smapiVersion, out var manifest);
                 items.Add(item);
                 if (manifest is not null)
                 {
@@ -217,7 +232,7 @@ public sealed class ModInstaller : IModInstaller
                     || !IsChild(plan.StagingPath, item.SourceFolder))
                     throw new IOException("计划中的目录已失效或重复，请重新导入。");
 
-                CheckManifest(item.SourceFolder, item.UniqueId, item.Version);
+                CheckManifest(item.SourceFolder, item.UniqueId, item.Version, checkEntry: true);
                 if (item.Action == InstallAction.New)
                 {
                     if (prior.Length != 0 || Path.Exists(target))
@@ -330,6 +345,7 @@ public sealed class ModInstaller : IModInstaller
         string modsPath,
         IReadOnlyDictionary<string, ScannedMod> installed,
         HashSet<string> reserved,
+        string? smapiVersion,
         out ModManifest? manifest)
     {
         manifest = null;
@@ -349,6 +365,17 @@ public sealed class ModInstaller : IModInstaller
         }
 
         installed.TryGetValue(manifest.UniqueId, out var existing);
+        if (ModCompatibility.CheckEntry(folder, manifest) is { } problem)
+            return new InstallPlanItem
+            {
+                SourceFolder = folder, DisplayName = manifest.Name, UniqueId = manifest.UniqueId,
+                Version = manifest.Version, Action = InstallAction.Skip, TargetFolder = string.Empty,
+                Note = problem.Message
+            };
+
+        var warnings = new[] { ModCompatibility.VersionWarning(manifest.Version, existing),
+            ModCompatibility.CheckApi(manifest, smapiVersion)?.Message };
+        var note = string.Join(" ", warnings.Where(w => w is not null));
 
         if (existing is not null)
         {
@@ -358,6 +385,7 @@ public sealed class ModInstaller : IModInstaller
                 DisplayName = manifest.Name,
                 UniqueId = manifest.UniqueId,
                 Version = manifest.Version,
+                Note = note.Length == 0 ? null : note,
                 CurrentVersion = existing.VersionText,
                 Action = InstallAction.Update,
                 TargetFolder = existing.FolderPath,
@@ -374,6 +402,7 @@ public sealed class ModInstaller : IModInstaller
             DisplayName = manifest.Name,
             UniqueId = manifest.UniqueId,
             Version = manifest.Version,
+            Note = note.Length == 0 ? null : note,
             Action = InstallAction.New,
             TargetFolder = target
         };
@@ -383,12 +412,14 @@ public sealed class ModInstaller : IModInstaller
         Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))
             + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    private static void CheckManifest(string folder, string id, string? version)
+    private static void CheckManifest(string folder, string id, string? version, bool checkEntry = false)
     {
         var json = File.ReadAllText(Path.Combine(folder, "manifest.json"));
         if (!ModManifest.TryParse(json, out var manifest, out _) || manifest is null
             || !string.Equals(manifest.UniqueId, id, StringComparison.OrdinalIgnoreCase) || version != manifest.Version)
             throw new IOException("模组清单已改变，请重新预览。");
+        if (checkEntry && ModCompatibility.CheckEntry(folder, manifest) is { } problem)
+            throw new IOException(problem.Message);
     }
 
     /// <summary>逐个 entry 解压，拒绝跳出目标目录的路径（zip slip）。</summary>
