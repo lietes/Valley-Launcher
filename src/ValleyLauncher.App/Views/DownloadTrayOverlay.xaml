@@ -19,14 +19,14 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Border x:Name="bd" CornerRadius="19,0,0,19"
+              <Border x:Name="bd" CornerRadius="8,0,0,8"
                       Background="{DynamicResource SurfaceAltBrush}"
                       BorderBrush="{DynamicResource LineStrongBrush}"
                       BorderThickness="1,1,0,1" />
-              <Border Margin="1,1,0,1" CornerRadius="18,0,0,18" Background="{DynamicResource HoverBrush}" Opacity="0"
+              <Border Margin="1,1,0,1" CornerRadius="7,0,0,7" Background="{DynamicResource HoverBrush}" Opacity="0"
                       behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
-              <Border CornerRadius="19,0,0,19" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+              <Border CornerRadius="8,0,0,8" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
                       behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
               <!-- 左侧露出区的小竖条引导 + 主体下载图标 -->
@@ -73,14 +73,14 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-              <Border x:Name="bd" CornerRadius="12"
+              <Border x:Name="bd" CornerRadius="{StaticResource CardRadius}"
                       Background="{DynamicResource SurfaceAltBrush}"
                       BorderBrush="{DynamicResource LineStrongBrush}"
                       BorderThickness="1" />
-              <Border Margin="1" CornerRadius="11" Background="{DynamicResource HoverBrush}" Opacity="0"
+              <Border Margin="1" CornerRadius="{StaticResource CardInnerRadius}" Background="{DynamicResource HoverBrush}" Opacity="0"
                       behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
-              <Border CornerRadius="12" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+              <Border CornerRadius="{StaticResource CardRadius}" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
                       behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
               <ContentPresenter />
@@ -123,10 +123,10 @@
           <ControlTemplate TargetType="Button">
             <Grid Background="Transparent"
                   behaviors:Motion.PressDip="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-              <Border CornerRadius="11" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+              <Border CornerRadius="{StaticResource ItemRadius}" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
                       behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
-              <Border CornerRadius="11" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
+              <Border CornerRadius="{StaticResource ItemRadius}" Background="{DynamicResource TextPrimaryBrush}" Opacity="0"
                       behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -150,7 +150,7 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding ModFileText}" ToolTip="{Binding ModFileText}"
+            <TextBlock Grid.Column="0" Text="{Binding ModFileText}" ToolTip="{Binding FileName}"
                        FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,0,10,0" />
             <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="11" VerticalAlignment="Center">
@@ -159,7 +159,7 @@
                   <Style.Triggers>
                     <DataTrigger Binding="{Binding IsDownloadComplete}" Value="True">
                       <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
-                      <Setter Property="FontWeight" Value="SemiBold" />
+                      <Setter Property="FontWeight" Value="Medium" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsFailed}" Value="True">
                       <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
@@ -187,10 +187,8 @@
           <!-- 副文：版本 / 体积（非下载中） -->
           <DockPanel LastChildFill="False" Margin="0,2,0,0"
                      Visibility="{Binding IsDownloading, Converter={StaticResource InverseBoolToVisibility}}">
-            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Muted}" FontSize="11"
-                       Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}">
-              <Run Text="版本 " /><Run Text="{Binding VersionText, Mode=OneWay}" />
-            </TextBlock>
+            <TextBlock DockPanel.Dock="Left" Text="{Binding VersionText}" Style="{StaticResource Muted}" FontSize="11"
+                       Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Style="{StaticResource Muted}" FontSize="11" />
           </DockPanel>
 
@@ -199,43 +197,7 @@
                      Foreground="{DynamicResource ErrBrush}"
                      Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
 
-          <!-- 紧凑操作按钮 -->
-          <WrapPanel Margin="0,6,0,0">
-            <Button Content="安装" Style="{StaticResource PrimaryButton}" Height="23" Padding="9,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.InstallDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding CanInstall, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="取消" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.CancelDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="重试" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.RetryDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="打开文件" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.OpenDownloadedFileCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="位置" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.OpenDownloadLocationCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="Nexus" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Margin="0,0,5,0"
-                    Command="{Binding DataContext.TasksPage.OpenDownloadWebsiteCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding CanOpenWebsite, Converter={StaticResource BoolToVisibility}}" />
-            <Button Content="移除" Style="{StaticResource SecondaryButton}" Height="23" Padding="8,0" FontSize="11"
-                    Command="{Binding DataContext.TasksPage.RemoveDownloadCommand, RelativeSource={RelativeSource AncestorType=views:DownloadTrayOverlay}}"
-                    CommandParameter="{Binding}"
-                    Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}" />
-          </WrapPanel>
+          <views:DownloadRowActions HorizontalAlignment="Right" Margin="0,4,0,0" />
         </StackPanel>
       </Border>
     </DataTemplate>
@@ -250,21 +212,22 @@
             Visibility="{Binding IsPopoverOpen, Converter={StaticResource BoolToVisibility}}"
             MouseLeftButtonDown="OnOutsideClick" />
 
-    <!-- ── 右下角紧凑上浮下载小窗（单层卡片，376px 宽）─────────────────── -->
+    <!-- ── 右下角紧凑上浮下载小窗（单层卡片，376px 宽；开合动效由代码统一控制）─── -->
     <Grid x:Name="PopoverCard"
           HorizontalAlignment="Right" VerticalAlignment="Bottom"
           Margin="16,16,16,64"
           Width="376" MaxWidth="396" MaxHeight="388"
-          Visibility="{Binding IsPopoverOpen, Converter={StaticResource BoolToVisibility}}">
+          RenderTransformOrigin="0.5,1"
+          Visibility="Collapsed">
 
       <!-- 兄弟阴影层 -->
-      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="12" IsHitTestVisible="False">
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="{StaticResource CardRadius}" IsHitTestVisible="False">
         <Border.Effect>
           <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.22" Direction="270" Color="Black" />
         </Border.Effect>
       </Border>
 
-      <Border CornerRadius="12"
+      <Border CornerRadius="{StaticResource CardRadius}"
               Background="{DynamicResource SurfaceAltBrush}"
               BorderBrush="{DynamicResource LineStrongBrush}"
               BorderThickness="1"
@@ -280,7 +243,7 @@
                   Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="0,0,0,1"
-                  CornerRadius="11,11,0,0"
+                  CornerRadius="6,6,0,0"
                   Padding="14,9,8,9">
             <Grid>
               <Grid.ColumnDefinitions>
@@ -290,10 +253,11 @@
 
               <DockPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
                 <TextBlock DockPanel.Dock="Left" Text="下载任务"
-                           FontSize="13.5" FontWeight="SemiBold"
+                           FontSize="13.5" FontWeight="Medium"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            VerticalAlignment="Center" />
-                <TextBlock Text="{Binding TasksPage.QueueSummaryText}"
+                <TextBlock Text="{Binding TasksPage.Downloads.Count, StringFormat='共 {0} 项'}"
+                           ToolTip="{Binding TasksPage.QueueSummaryText}"
                            FontSize="11"
                            Foreground="{DynamicResource TextTertiaryBrush}"
                            VerticalAlignment="Center"
@@ -329,7 +293,7 @@
                         HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="14,8,14,12">
               <!-- 状态提示条 -->
-              <Border CornerRadius="6" Padding="9,6" Margin="0,0,0,8"
+              <Border CornerRadius="{StaticResource ItemRadius}" Padding="9,6" Margin="0,0,0,8"
                       behaviors:Motion.Reveal="True"
                       Visibility="{Binding TasksPage.HasQueueMessage, Converter={StaticResource BoolToVisibility}}">
                 <Border.Style>
@@ -420,7 +384,7 @@
             </Style>
           </Border.Style>
           <TextBlock Text="{Binding BadgeText}"
-                     FontSize="9" FontWeight="SemiBold"
+                     FontSize="9" FontWeight="Medium"
                      HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
@@ -437,15 +401,15 @@
       </Grid>
     </Grid>
 
-    <!-- ── 展开态：右下角状态进度胶囊（下载中 / 待安装 / 失败 / 8 秒完成驻留） ── -->
+    <!-- ── 展开态：右下角状态进度胶囊（下载中 / 待安装 / 失败 / 8 秒完成驻留；进出动效由代码统一控制） ── -->
     <Grid x:Name="ExpandedPill"
           HorizontalAlignment="Right" VerticalAlignment="Bottom"
           Margin="0,0,16,16"
           MinWidth="240" MaxWidth="320"
-          Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+          Visibility="Collapsed">
 
       <!-- 兄弟阴影层 -->
-      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="12" IsHitTestVisible="False">
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="{StaticResource CardRadius}" IsHitTestVisible="False">
         <Border.Effect>
           <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.18" Direction="270" Color="Black" />
         </Border.Effect>
@@ -454,7 +418,7 @@
       <Button Style="{StaticResource ExpandedPillButton}"
               Command="{Binding TogglePopoverCommand}"
               ToolTip="{Binding ToolTipText}"
-              AutomationProperties.Name="{Binding HeadlineText}">
+              AutomationProperties.Name="{Binding ToolTipText}">
         <Grid Margin="10,8,11,8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -464,7 +428,8 @@
 
           <!-- 左侧语义状态圆标 -->
           <Border Grid.Column="0" Width="28" Height="28" CornerRadius="14"
-                  VerticalAlignment="Center" Margin="0,0,10,0">
+                  VerticalAlignment="Center" Margin="0,0,10,0" RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform><ScaleTransform x:Name="StatusScale" /></Border.RenderTransform>
             <Border.Style>
               <Style TargetType="Border">
                 <Setter Property="Background" Value="{DynamicResource AccentWeakBrush}" />
@@ -506,38 +471,14 @@
             </TextBlock>
           </Border>
 
-          <!-- 中部：标题 + 副文 / 4px 平滑进度条 -->
+          <!-- 第一行标识任务，第二行展示状态和进度。 -->
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="0"
-                         Text="{Binding HeadlineText}"
-                         FontSize="12.5" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextPrimaryBrush}"
-                         TextTrimming="CharacterEllipsis"
-                         TextWrapping="NoWrap"
-                         VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1"
-                         Text="{Binding SubText}"
-                         FontSize="11"
-                         Foreground="{DynamicResource TextTertiaryBrush}"
-                         Margin="8,0,0,0"
-                         VerticalAlignment="Center"
-                         Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisibility}}" />
-            </Grid>
+            <TextBlock Text="{Binding HeadlineText}" FontSize="12.5" FontWeight="Medium"
+                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding SubText}" FontSize="11.5" Margin="0,1,0,0"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
 
-            <TextBlock Text="{Binding SubText}"
-                       FontSize="11"
-                       Foreground="{DynamicResource TextTertiaryBrush}"
-                       Margin="0,1,0,0"
-                       TextTrimming="CharacterEllipsis"
-                       TextWrapping="NoWrap"
-                       Visibility="{Binding ShowProgress, Converter={StaticResource InverseBoolToVisibility}}" />
-
-            <ProgressBar Height="4" Minimum="0" Maximum="100" Margin="0,6,0,0"
+            <ProgressBar Height="4" Minimum="0" Maximum="100" Margin="0,4,0,0"
                          behaviors:Motion.SmoothValue="{Binding ProgressPercent, Mode=OneWay}"
                          IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
                          BorderThickness="0"

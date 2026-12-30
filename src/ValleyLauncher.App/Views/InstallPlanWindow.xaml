@@ -21,11 +21,8 @@
     </Grid.RowDefinitions>
 
     <!-- 标题 -->
-    <StackPanel Grid.Row="0" Margin="0,0,0,14">
-      <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="600"
-                 Foreground="{DynamicResource TextPrimaryBrush}" />
-      <TextBlock Text="先确认这些内容，再开始写入。" Style="{StaticResource Muted}" Margin="0,4,0,0" />
-    </StackPanel>
+    <TextBlock Grid.Row="0" Text="{Binding Title}" FontSize="18" FontWeight="Medium" Margin="0,0,0,12"
+               Foreground="{DynamicResource TextPrimaryBrush}" />
 
     <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="460"
                   HorizontalScrollBarVisibility="Disabled">
@@ -60,7 +57,7 @@
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                     <TextBlock Text="{Binding VersionText}" Style="{StaticResource Secondary}"
                                HorizontalAlignment="Right" />
-                    <TextBlock Text="{Binding ActionText}" FontSize="11" FontWeight="600"
+                    <TextBlock Text="{Binding ActionText}" FontSize="11" FontWeight="Medium"
                                HorizontalAlignment="Right" Margin="0,2,0,0">
                       <TextBlock.Style>
                         <Style TargetType="TextBlock">

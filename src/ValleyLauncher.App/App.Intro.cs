@@ -28,6 +28,7 @@ public partial class App
     private void AttachIntroControls(MainWindow window, ShellViewModel shell)
     {
         var diagnostics = _diagnostics = new LauncherDiagnostics(window, shell);
+        shell.SettingsPage.DiagnosticReport = diagnostics.Report;
         shell.SettingsPage.IntroPreviewRequested += async style =>
             await ReplayAsync(window, shell, style, returnToSettings: true);
         shell.SettingsPage.DebugKeyRequested += key => TryDebugKey(key, fromSettings: true);

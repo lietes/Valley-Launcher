@@ -13,9 +13,9 @@
         <Border Style="{StaticResource Card}" Margin="0,22,0,0" Padding="24"
                 Background="{DynamicResource FrameBrush}" BorderThickness="0">
           <StackPanel>
-            <TextBlock Text="NEXUS MODS" FontSize="10" FontWeight="SemiBold"
+            <TextBlock Text="NEXUS MODS" FontSize="10" FontWeight="Medium"
                        Foreground="{DynamicResource OnFrameTertiaryBrush}" />
-            <TextBlock Text="新的灵感，正在路上。" FontSize="24" FontWeight="SemiBold"
+            <TextBlock Text="新的灵感，正在路上。" FontSize="24" FontWeight="Medium"
                        Foreground="{DynamicResource OnFrameBrush}" Margin="0,8,0,0" />
             <TextBlock Text="未来可以在这里搜索模组、浏览图片和详情，&#x0a;再将喜欢的内容加入你的方案。"
                        FontSize="13" Foreground="{DynamicResource OnFrameSecondaryBrush}"

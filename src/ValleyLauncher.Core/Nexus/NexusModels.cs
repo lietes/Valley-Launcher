@@ -69,11 +69,11 @@ public static class NexusFileCategories
         _ => "未分类"
     };
 
-    /// <summary>Files users may reasonably pick for a manual install.</summary>
+    /// <summary>Files users may reasonably pick for a manual install (Archived stays blocked).</summary>
     public static bool IsSelectable(this NexusFileCategory category) =>
         category is NexusFileCategory.Main or NexusFileCategory.Update
             or NexusFileCategory.Optional or NexusFileCategory.Miscellaneous
-            or NexusFileCategory.Unknown;
+            or NexusFileCategory.OldVersion or NexusFileCategory.Unknown;
 }
 
 public sealed record NexusModFile(
@@ -196,7 +196,9 @@ public enum NexusModSort
     Popular = 0,
     Newest = 1,
     Updated = 2,
-    Relevance = 3
+    Relevance = 3,
+    Trending = 4,
+    Endorsed = 5
 }
 
 public sealed record NexusModQuery(
@@ -204,18 +206,21 @@ public sealed record NexusModQuery(
     NexusModSort Sort,
     int Offset,
     int Count,
-    long? ModId = null)
+    long? ModId = null,
+    string? Category = null)
 {
     public bool IsSearch => !string.IsNullOrWhiteSpace(SearchText);
 
     /// <summary>按模组尾号查一条结果：仍然走搜索列表，不直接跳详情。</summary>
     public bool IsModId => ModId.HasValue;
 
-    public static NexusModQuery Browse(NexusModSort sort, int offset, int count) =>
-        new(null, sort, offset, count);
+    public bool HasCategory => !string.IsNullOrWhiteSpace(Category);
 
-    public static NexusModQuery Search(string text, int offset, int count) =>
-        new(text, NexusModSort.Relevance, offset, count);
+    public static NexusModQuery Browse(NexusModSort sort, int offset, int count, string? category = null) =>
+        new(null, sort, offset, count, null, category);
+
+    public static NexusModQuery Search(string text, int offset, int count, string? category = null) =>
+        new(text, NexusModSort.Relevance, offset, count, null, category);
 
     public static NexusModQuery ById(long modId, NexusModSort sort, int offset, int count) =>
         new(null, sort, offset, count, modId);

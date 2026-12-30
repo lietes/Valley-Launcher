@@ -24,7 +24,7 @@ public sealed partial class GameLocator : IGameLocator
         string full;
         try
         {
-            full = Path.GetFullPath(path.Trim().Trim('"'));
+            full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"')));
         }
         catch (Exception ex)
         {

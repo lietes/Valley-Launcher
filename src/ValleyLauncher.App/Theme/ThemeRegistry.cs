@@ -4,8 +4,7 @@ namespace ValleyLauncher.App.Theme;
 
 /// <summary>
 /// 令牌登记处：把「配色 → 文件」「布局 → 文件」映射集中在一处。
-/// 新增主题：加一份 <c>Themes/Palette.&lt;Name&gt;.&lt;Light|Dark&gt;.xaml</c>，
-/// 在 <see cref="PaletteKeys"/> 里加一行，别的代码不用动。
+/// 浅色按配色读取，深色独立使用黑白色板，保留用户上次选择的浅色配色。
 /// </summary>
 public static class ThemeRegistry
 {
@@ -18,7 +17,7 @@ public static class ThemeRegistry
         IsPaletteAvailable(palette) ? palette : PaletteKind.Autumn;
 
     public static Uri PaletteUri(PaletteKind palette, bool dark) =>
-        new($"{PackRoot}Palette.{NormalizePalette(palette)}.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute);
+        new(PackRoot + (dark ? "Palette.Mono.Dark.xaml" : $"Palette.{NormalizePalette(palette)}.Light.xaml"), UriKind.Absolute);
 
     public static Uri MetricsUri(LayoutKind layout) =>
         new($"{PackRoot}Metrics.{layout}.xaml", UriKind.Absolute);

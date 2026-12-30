@@ -7,11 +7,22 @@ public partial class TextPromptWindow : Window
 {
     private readonly Func<string, string?> _validate;
 
-    public TextPromptWindow(string title, string value, Func<string, string?> validate, int? currentCount = null)
+    public TextPromptWindow(
+        string title,
+        string value,
+        Func<string, string?> validate,
+        int? currentCount = null,
+        string? fieldLabel = null,
+        string? confirmText = null)
     {
         InitializeComponent();
         Title = title;
         _validate = validate;
+        if (!string.IsNullOrWhiteSpace(fieldLabel))
+        {
+            FieldLabel.Text = fieldLabel;
+            System.Windows.Automation.AutomationProperties.SetName(Input, fieldLabel);
+        }
         Input.Text = value;
         Input.TextChanged += (_, _) => ValidateInput();
         if (currentCount.HasValue)
@@ -19,7 +30,14 @@ public partial class TextPromptWindow : Window
             FromCurrentLabel.Text = $"沿用当前开关  ·  {currentCount} 个已启用";
             Confirm.Content = "创建并使用";
         }
-        else Options.Visibility = Visibility.Collapsed;
+        else
+        {
+            Options.Visibility = Visibility.Collapsed;
+            if (!string.IsNullOrWhiteSpace(confirmText))
+            {
+                Confirm.Content = confirmText;
+            }
+        }
 
         ValidateInput();
         Loaded += (_, _) => { Motion.EnterDialog(RootPanel); Input.Focus(); Input.SelectAll(); };

@@ -33,4 +33,8 @@
   <SolidColorBrush x:Key="LaunchBgBrush" Color="#FDF4EC" />
   <SolidColorBrush x:Key="LaunchLineBrush" Color="#E3C19D" />
   <SolidColorBrush x:Key="LaunchFgBrush" Color="#8A3D1C" />
+  <SolidColorBrush x:Key="FolderDepth0Brush" Color="#B4552C" />
+  <SolidColorBrush x:Key="FolderDepth1Brush" Color="#4B7A54" />
+  <SolidColorBrush x:Key="FolderDepth2Brush" Color="#B07E22" />
+  <SolidColorBrush x:Key="FolderDepth3Brush" Color="#5A6D96" />
 </ResourceDictionary>

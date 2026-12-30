@@ -10,83 +10,87 @@
              Text="" 宽度为 0，但仍按 PageTitle 的行高占一行。 -->
         <TextBlock Text="" Style="{StaticResource PageTitle}" />
 
-        <Border Background="{DynamicResource FrameBrush}" CornerRadius="16" Margin="0,16,0,0" MinHeight="218" ClipToBounds="True">
-          <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="260" /></Grid.ColumnDefinitions>
-            <StackPanel Margin="26,22,0,22" VerticalAlignment="Center">
-              <TextBlock Text="Stardew Valley" FontSize="32" FontWeight="SemiBold" Foreground="{DynamicResource OnFrameBrush}" />
-              <TextBlock Foreground="{DynamicResource OnFrameSecondaryBrush}" FontSize="13" Margin="0,8,0,0">
-                <Run Text="当前方案  /  " /><Run Text="{Binding PlanName,Mode=OneWay}" FontWeight="SemiBold" />
-              </TextBlock>
-              <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+        <Border Background="{DynamicResource FrameBrush}" CornerRadius="{StaticResource PanelRadius}" Margin="0,16,0,0" Padding="26,24" ClipToBounds="True">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Stardew Valley" FontSize="32" FontWeight="Medium" Foreground="{DynamicResource OnFrameBrush}" />
+            <TextBlock Foreground="{DynamicResource OnFrameSecondaryBrush}" FontSize="13" Margin="0,8,0,0">
+              <Run Text="当前方案  /  " /><Run Text="{Binding PlanName,Mode=OneWay}" FontWeight="Medium" />
+            </TextBlock>
+            <Grid Margin="0,20,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Orientation="Horizontal">
                 <Button x:Name="IntroLaunch" Content="启动游戏" Style="{StaticResource LaunchButton}" Command="{Binding LaunchCommand}" />
                 <Button x:Name="IntroVanilla" Content="启动原版" Style="{StaticResource VanillaLaunchButton}" Margin="10,0,0,0"
                         Command="{Binding LaunchVanillaCommand}" />
               </StackPanel>
-              <WrapPanel Margin="0,14,0,0"><TextBlock Text="{Binding GameText}" FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /><TextBlock Text="  ·  " FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /><TextBlock Text="{Binding SmapiText}" FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /></WrapPanel>
-            </StackPanel>
-            <views:ValleyArtwork Grid.Column="1" Margin="-14,16,12,0" VerticalAlignment="Bottom" />
-          </Grid>
-        </Border>
-
-        <Border Margin="0,14,0,0" Padding="16,12" CornerRadius="10" Background="{DynamicResource SurfaceAlt2Brush}"
-                behaviors:Motion.Reveal="True" Visibility="{Binding HasStatus,Converter={StaticResource BoolToVisibility}}">
-          <DockPanel>
-            <Button DockPanel.Dock="Right" Content="选择游戏目录" Margin="12,0,0,0"
-                    Style="{StaticResource SecondaryButton}" Height="32" Command="{Binding OpenSettingsCommand}"
-                    Visibility="{Binding NeedsGamePath, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}"><Style.Triggers><DataTrigger Binding="{Binding StatusIsError}" Value="True"><Setter Property="Foreground" Value="{DynamicResource ErrBrush}" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-          </DockPanel>
+              <Border Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center"
+                      behaviors:Motion.Present="{Binding HasStatus}"
+                      behaviors:Motion.PresentShiftX="8" behaviors:Motion.PresentShiftY="0">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="选择游戏目录" Margin="10,0,0,0" Height="32" Padding="10,0"
+                          Style="{StaticResource SecondaryButton}" Command="{Binding OpenSettingsCommand}"
+                          Visibility="{Binding NeedsGamePath, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Text="{Binding DisplayStatusText}" ToolTip="{Binding DisplayStatusText}" FontSize="12.5"
+                             behaviors:Motion.FadeOnChange="{Binding StatusText}"
+                             TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="50" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource OnFrameSecondaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DockPanel>
+              </Border>
+            </Grid>
+            <WrapPanel Margin="0,14,0,0"><TextBlock Text="{Binding GameText}" FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /><TextBlock Text="  ·  " FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /><TextBlock Text="{Binding SmapiText}" FontSize="11" Foreground="{DynamicResource OnFrameTertiaryBrush}" /></WrapPanel>
+          </StackPanel>
         </Border>
 
         <UniformGrid Columns="4" Margin="0,20,0,0">
-          <StackPanel Margin="4,0,0,0"><TextBlock Text="{Binding TotalCount}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已安装模组" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel>
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0"><StackPanel><TextBlock Text="{Binding EnabledCount}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已启用" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel></Border>
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0"><StackPanel><TextBlock Text="{Binding DisabledCount}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已禁用" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel></Border>
-          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0"><StackPanel><TextBlock Text="{Binding IssueCount}" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="需要处理" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel></Border>
+          <StackPanel Margin="4,0,0,0"><TextBlock Text="{Binding TotalCount}" FontSize="25" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已安装模组" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0"><StackPanel><TextBlock Text="{Binding EnabledCount}" FontSize="25" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已启用" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel></Border>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0"><StackPanel><TextBlock Text="{Binding DisabledCount}" FontSize="25" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" /><TextBlock Text="已禁用" Style="{StaticResource Secondary}" Margin="0,3,0,0" /></StackPanel></Border>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0">
+            <Button Style="{StaticResource HomeIssueButton}" FontSize="25" Command="{Binding ShowIssuesCommand}" />
+          </Border>
         </UniformGrid>
-
-        <Border Background="{DynamicResource WarnWeakBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                CornerRadius="12" Margin="0,22,0,0" ClipToBounds="True"
-                behaviors:Motion.Reveal="True" Visibility="{Binding HasIssues,Converter={StaticResource BoolToVisibility}}">
-          <Grid>
-            <Border Width="3" HorizontalAlignment="Left" Background="{DynamicResource WarnBrush}" />
-            <DockPanel Margin="19,14,18,14"><Button DockPanel.Dock="Right" Content="查看问题" Style="{StaticResource SecondaryButton}" Height="34" Margin="14,0,0,0" Command="{Binding ShowIssuesCommand}" /><StackPanel VerticalAlignment="Center"><TextBlock Text="有几个模组需要你看一看" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource WarnBrush}" /><TextBlock Text="检查缺少的前置、版本要求和模组文件。" Style="{StaticResource Secondary}" Margin="0,4,0,0" /></StackPanel></DockPanel>
-          </Grid>
-        </Border>
 
         <!-- 占位块：这里是原来的「从这里继续」小标题，只删文字保留高度，卡片位置不动。 -->
         <TextBlock Text="" Style="{StaticResource SectionTitle}" Margin="0,30,0,14" />
         <UniformGrid Columns="3">
           <Button Style="{StaticResource ActionCard}" Margin="0,0,10,0" Command="{Binding ManageModsCommand}">
             <StackPanel>
-              <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentWeakBrush}" HorizontalAlignment="Left">
+              <Border Width="34" Height="34" HorizontalAlignment="Left">
                 <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <TextBlock Text="模组管理" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
-              <TextBlock Text="导入、启停与检查问题  ↗" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+              <TextBlock Text="我的模组" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
             </StackPanel>
           </Button>
           <Button Style="{StaticResource ActionCard}" Margin="5,0,5,0" Command="{Binding DiscoverCommand}">
             <StackPanel>
-              <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentWeakBrush}" HorizontalAlignment="Left">
+              <Border Width="34" Height="34" HorizontalAlignment="Left">
                 <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <TextBlock Text="下载" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
-              <TextBlock Text="Nexus 模组发现  ↗" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+              <TextBlock Text="发现模组" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
             </StackPanel>
           </Button>
           <Button Style="{StaticResource ActionCard}" Margin="10,0,0,0" Command="{Binding OpenSettingsCommand}">
             <StackPanel>
-              <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentWeakBrush}" HorizontalAlignment="Left">
+              <Border Width="34" Height="34" HorizontalAlignment="Left">
                 <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <TextBlock Text="设置" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
-              <TextBlock Text="游戏目录、布局与配色  ↗" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+              <TextBlock Text="设置" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,12,0,0" />
             </StackPanel>
           </Button>
         </UniformGrid>
-        <TextBlock Text="模组开关的更改会在下一次启动游戏时生效。" Style="{StaticResource Muted}" Margin="0,22,0,0" />
       </StackPanel>
     </Border>
   </ScrollViewer>

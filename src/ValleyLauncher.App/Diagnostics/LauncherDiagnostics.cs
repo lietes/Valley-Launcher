@@ -138,8 +138,11 @@ internal sealed class LauncherDiagnostics
     private string CurrentPage() => _shell.CurrentPage switch
     {
         DiscoverPageViewModel { IsDetailVisible: true } => "发现模组详情",
-        ModsPageViewModel { HasActiveModInfo: true } => "本地模组详情",
-        ModsPageViewModel { IsMissingModsVisible: true } => "方案缺失列表",
+        ManagementPageViewModel { ShowingOverview: true } => "管理概览",
+        ManagementPageViewModel { ShowingSaves: true } => "存档",
+        ManagementPageViewModel { Mods.HasActiveModInfo: true } => "本地模组详情",
+        ManagementPageViewModel { Mods.IsMissingModsVisible: true } => "方案缺失列表",
+        ManagementPageViewModel => "我的模组",
         _ => _shell.CurrentPage.NavTitle
     };
 
@@ -187,7 +190,7 @@ internal sealed class LauncherDiagnostics
         var backdrop = (BackgroundMode)_settings.BackgroundIndex == BackgroundMode.Image ? "游戏背景" : "纯色";
         var screen = CurrentPage();
         return $"""
-            Valley Launcher {version}   ·   {DateTime.Now:yyyy-MM-dd HH:mm:ss}
+            ValleyKit {version}   ·   {DateTime.Now:yyyy-MM-dd HH:mm:ss}
             Windows {Environment.OSVersion.Version}   ·   {RuntimeInformation.ProcessArchitecture}   ·   {RuntimeInformation.FrameworkDescription}
 
             窗口与渲染

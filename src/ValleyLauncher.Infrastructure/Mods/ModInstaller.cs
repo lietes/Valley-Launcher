@@ -75,7 +75,7 @@ public sealed class ModInstaller : IModInstaller
 
             if (!string.Equals(Path.GetExtension(archive), ".zip", StringComparison.OrdinalIgnoreCase))
             {
-                warnings.Add($"{Path.GetFileName(archive)} 不是 .zip；首版只支持 .zip，其它格式请先解压或重新压缩。");
+                warnings.Add($"{Path.GetFileName(archive)} 不是 ZIP 格式，请先解压或重新压缩。");
                 continue;
             }
 
@@ -235,7 +235,8 @@ public sealed class ModInstaller : IModInstaller
                 CheckManifest(item.SourceFolder, item.UniqueId, item.Version, checkEntry: true);
                 if (item.Action == InstallAction.New)
                 {
-                    if (prior.Length != 0 || Path.Exists(target))
+                    var disabledPeer = Path.Combine(parent, "." + Path.GetFileName(target));
+                    if (prior.Length != 0 || Path.Exists(target) || Path.Exists(disabledPeer))
                         throw new IOException("目标已被占用或已存在相同模组，请重新预览。");
                 }
                 else
@@ -430,12 +431,14 @@ public sealed class ModInstaller : IModInstaller
         using var archive = ZipFile.OpenRead(archivePath);
         foreach (var entry in archive.Entries)
         {
-            if (string.IsNullOrEmpty(entry.Name) && entry.FullName.EndsWith('/'))
+            var normalized = entry.FullName.Replace('\\', '/');
+            if (string.IsNullOrEmpty(normalized) || normalized.EndsWith('/'))
             {
-                continue; // 目录项，靠文件自动建
+                continue; // 目录项（兼容 / 与 \），靠文件自动建
             }
 
-            if (string.Equals(entry.FullName.Replace('\\', '/'), "__MACOSX/", StringComparison.OrdinalIgnoreCase))
+            if (normalized.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase)
+                || normalized.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -528,14 +531,36 @@ public sealed class ModInstaller : IModInstaller
 
     private static string UniquePath(string parent, string name, HashSet<string>? reserved = null)
     {
-        var candidate = Path.Combine(parent, name);
         var n = 1;
-        while (Path.Exists(candidate) || reserved?.Add(candidate) == false)
+        while (true)
         {
-            candidate = Path.Combine(parent, $"{name} ({n++})");
-        }
+            var currentName = n == 1 ? name : $"{name} ({n - 1})";
+            var candidate = Path.Combine(parent, currentName);
+            var trimmed = currentName.TrimStart('.');
+            var peer = trimmed.Length > 0
+                ? Path.Combine(parent, currentName.StartsWith('.') ? trimmed : "." + currentName)
+                : null;
 
-        return candidate;
+            var conflict = Path.Exists(candidate)
+                || (peer is not null && Path.Exists(peer))
+                || (reserved is not null && (reserved.Contains(candidate) || (peer is not null && reserved.Contains(peer))));
+
+            if (!conflict)
+            {
+                if (reserved is not null)
+                {
+                    reserved.Add(candidate);
+                    if (peer is not null)
+                    {
+                        reserved.Add(peer);
+                    }
+                }
+
+                return candidate;
+            }
+
+            n++;
+        }
     }
 
     private static string SafeFolderName(string name)

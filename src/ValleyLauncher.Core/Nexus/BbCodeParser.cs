@@ -91,6 +91,24 @@ public static partial class BbCodeParser
         return true;
     }
 
+    /// <summary>
+    /// Cleans Nexus file-level descriptions for plain-text display: converts HTML line breaks
+    /// (&lt;br /&gt;) to newlines, decodes basic HTML entities, and collapses excess blank lines.
+    /// </summary>
+    public static string CleanInlineDescription(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var value = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        value = LineBreakTag().Replace(value, "\n");
+        value = WebUtility.HtmlDecode(value).Replace('\u00A0', ' ');
+        value = ExcessBlankLines().Replace(value, "\n\n");
+        return value.Trim();
+    }
+
     private static string Normalize(string text)
     {
         var value = text.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -112,6 +130,9 @@ public static partial class BbCodeParser
 
     [GeneratedRegex(@"<[^<>\n]{1,200}>", RegexOptions.IgnoreCase)]
     private static partial Regex HtmlTag();
+
+    [GeneratedRegex(@"\n{3,}")]
+    private static partial Regex ExcessBlankLines();
 
     private readonly record struct Tag(string Name, string? Value, bool Closing, int End);
 

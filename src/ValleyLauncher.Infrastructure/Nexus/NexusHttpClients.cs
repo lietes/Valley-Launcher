@@ -18,7 +18,8 @@ public sealed class NexusHttpClients : IDisposable
         {
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-            ConnectTimeout = TimeSpan.FromSeconds(10)
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            AllowAutoRedirect = false
         };
 
         Api = new HttpClient(apiHandler, disposeHandler: true)
@@ -32,7 +33,7 @@ public sealed class NexusHttpClients : IDisposable
 
         var downloadHandler = new SocketsHttpHandler
         {
-            AutomaticDecompression = DecompressionMethods.All,
+            AutomaticDecompression = DecompressionMethods.None,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             ConnectTimeout = TimeSpan.FromSeconds(15),
             AllowAutoRedirect = true,
@@ -82,7 +83,11 @@ public sealed class NexusHttpClients : IDisposable
 /// </summary>
 public sealed class NexusRequestThrottle
 {
+    public static readonly TimeSpan MaxBlockDuration = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MaxWaitBeforeReject = TimeSpan.FromSeconds(10);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _blockLock = new();
     private readonly TimeSpan _spacing;
     private DateTimeOffset _nextAllowed = DateTimeOffset.MinValue;
     private DateTimeOffset _blockedUntil = DateTimeOffset.MinValue;
@@ -92,37 +97,99 @@ public sealed class NexusRequestThrottle
         _spacing = spacing ?? TimeSpan.FromSeconds(1);
     }
 
-    public DateTimeOffset? BlockedUntil => _blockedUntil > DateTimeOffset.UtcNow ? _blockedUntil : null;
+    public DateTimeOffset? BlockedUntil
+    {
+        get
+        {
+            DateTimeOffset until;
+            lock (_blockLock)
+            {
+                until = _blockedUntil;
+            }
+
+            return until > DateTimeOffset.UtcNow ? until : null;
+        }
+    }
 
     public async Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken)
     {
+        ThrowIfBlockedLong();
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ThrowIfBlockedLong();
+
             var now = DateTimeOffset.UtcNow;
-            var waitUntil = _nextAllowed > _blockedUntil ? _nextAllowed : _blockedUntil;
+            DateTimeOffset blocked;
+            lock (_blockLock)
+            {
+                blocked = _blockedUntil;
+            }
+
+            var waitUntil = _nextAllowed > blocked ? _nextAllowed : blocked;
             if (waitUntil > now)
             {
-                await Task.Delay(waitUntil - now, cancellationToken).ConfigureAwait(false);
+                var delay = waitUntil - now;
+                if (delay > MaxBlockDuration)
+                {
+                    delay = MaxBlockDuration;
+                }
+
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
 
             _nextAllowed = DateTimeOffset.UtcNow + _spacing;
-            return await action(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+
+        return await action(cancellationToken).ConfigureAwait(false);
     }
 
     public void ReportRateLimited(TimeSpan retryAfter)
     {
-        var until = DateTimeOffset.UtcNow + (retryAfter > TimeSpan.Zero ? retryAfter : TimeSpan.FromSeconds(60));
-        if (until > _blockedUntil)
+        var clamped = ClampRetryAfter(retryAfter);
+        var until = DateTimeOffset.UtcNow + clamped;
+        lock (_blockLock)
         {
-            _blockedUntil = until;
+            if (until > _blockedUntil)
+            {
+                _blockedUntil = until;
+            }
+        }
+    }
+
+    public static TimeSpan ClampRetryAfter(TimeSpan retryAfter)
+    {
+        if (retryAfter <= TimeSpan.Zero)
+        {
+            return TimeSpan.FromSeconds(60);
+        }
+
+        return retryAfter > MaxBlockDuration ? MaxBlockDuration : retryAfter;
+    }
+
+    private void ThrowIfBlockedLong()
+    {
+        DateTimeOffset blocked;
+        lock (_blockLock)
+        {
+            blocked = _blockedUntil;
+        }
+
+        var remaining = blocked - DateTimeOffset.UtcNow;
+        if (remaining > MaxWaitBeforeReject)
+        {
+            throw new NexusException(
+                NexusErrorKind.RateLimited,
+                $"Nexus 请求过于频繁，请在 {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))} 秒后重试。",
+                statusCode: 429,
+                retryAfter: remaining);
         }
     }
 }

@@ -14,9 +14,9 @@
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
             <Grid>
-              <Border x:Name="Box" Background="{DynamicResource SurfaceBrush}" CornerRadius="9"
+              <Border x:Name="Box" Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource ControlRadius}"
                       BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" />
-              <Border Margin="1" CornerRadius="8" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
+              <Border Margin="1" CornerRadius="{StaticResource ItemRadius}" Background="{DynamicResource SurfaceAlt2Brush}" Opacity="0"
                       behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}"
                       IsHitTestVisible="False" />
               <DockPanel Margin="14,12">
@@ -41,7 +41,7 @@
     </Style>
   </Window.Resources>
   <StackPanel x:Name="RootPanel" Margin="24,22,24,22">
-    <TextBlock Text="方案名称" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+    <TextBlock x:Name="FieldLabel" Text="方案名称" FontWeight="Medium" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
     <TextBox x:Name="Input" Margin="0,8,0,0" Height="38" Padding="10,0" Style="{StaticResource PathBox}"
              AutomationProperties.Name="方案名称" VerticalContentAlignment="Center" />
     <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrBrush}" FontSize="12" Margin="0,6,0,0"
@@ -49,13 +49,13 @@
     <StackPanel x:Name="Options" Margin="0,18,0,0">
       <RadioButton x:Name="FromCurrent" IsChecked="True" Style="{StaticResource Option}" AutomationProperties.Name="沿用当前开关">
         <StackPanel>
-          <TextBlock x:Name="FromCurrentLabel" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock x:Name="FromCurrentLabel" FontSize="14" FontWeight="Medium" />
           <TextBlock Text="把现在的开关另存一份，保留原方案。" Style="{StaticResource Secondary}" Margin="0,4,0,0" />
         </StackPanel>
       </RadioButton>
       <RadioButton x:Name="Empty" Style="{StaticResource Option}" Margin="0,8,0,0" AutomationProperties.Name="空白方案">
         <StackPanel>
-          <TextBlock Text="空白方案" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="空白方案" FontSize="14" FontWeight="Medium" />
           <TextBlock Text="切换后关闭可管理的模组，保留文件和配置。" Style="{StaticResource Secondary}" Margin="0,4,0,0" />
         </StackPanel>
       </RadioButton>

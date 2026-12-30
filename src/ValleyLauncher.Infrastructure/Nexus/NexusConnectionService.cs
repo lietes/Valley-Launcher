@@ -11,7 +11,9 @@ public sealed class NexusConnectionService : INexusConnection
 {
     private readonly DpapiSecretStore _store;
     private readonly NexusRestClient _rest;
+    private readonly object _storeLock = new();
     private readonly object _sync = new();
+    private long _generation;
     private NexusCredentials? _credentials;
     private NexusConnectionState _state = NexusConnectionState.NotConnected;
     private NexusUser? _user;
@@ -84,30 +86,34 @@ public sealed class NexusConnectionService : INexusConnection
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        lock (_sync)
+        lock (_storeLock)
         {
-            _lastError = null;
-            if (!_store.Exists)
+            lock (_sync)
             {
-                _credentials = null;
-                _user = null;
-                _state = NexusConnectionState.NotConnected;
-                return Task.CompletedTask;
-            }
+                _generation++;
+                _lastError = null;
+                if (!_store.Exists)
+                {
+                    _credentials = null;
+                    _user = null;
+                    _state = NexusConnectionState.NotConnected;
+                    return Task.CompletedTask;
+                }
 
-            var credentials = _store.Load();
-            if (credentials is null || string.IsNullOrWhiteSpace(credentials.ApiKey))
-            {
-                _credentials = null;
-                _user = null;
-                _state = NexusConnectionState.Invalid;
-                _lastError = _store.LastError ?? "保存的凭据无法读取。";
-            }
-            else
-            {
-                _credentials = credentials;
-                _user = credentials.ToUser();
-                _state = NexusConnectionState.Connected;
+                var credentials = _store.Load();
+                if (credentials is null || string.IsNullOrWhiteSpace(credentials.ApiKey))
+                {
+                    _credentials = null;
+                    _user = null;
+                    _state = NexusConnectionState.Invalid;
+                    _lastError = _store.LastError ?? "保存的凭据无法读取。";
+                }
+                else
+                {
+                    _credentials = credentials;
+                    _user = credentials.ToUser();
+                    _state = NexusConnectionState.Connected;
+                }
             }
         }
 
@@ -130,6 +136,12 @@ public sealed class NexusConnectionService : INexusConnection
             return NexusConnectResult.Fail(NexusErrorKind.Unauthorized, "API Key 格式看起来不正确。");
         }
 
+        long startGen;
+        lock (_sync)
+        {
+            startGen = _generation;
+        }
+
         try
         {
             var validation = await _rest.ValidateAsync(key, cancellationToken).ConfigureAwait(false);
@@ -140,20 +152,29 @@ public sealed class NexusConnectionService : INexusConnection
                 validation.User.IsPremium,
                 DateTimeOffset.UtcNow);
 
-            if (!_store.Save(credentials))
+            lock (_storeLock)
             {
-                return NexusConnectResult.Fail(
-                    NexusErrorKind.Unknown,
-                    _store.LastError ?? "无法保存凭据。");
-            }
+                lock (_sync)
+                {
+                    if (_generation != startGen)
+                    {
+                        return NexusConnectResult.Fail(NexusErrorKind.Unknown, "账户状态已变更，请重试。");
+                    }
 
-            lock (_sync)
-            {
-                _credentials = credentials;
-                _user = validation.User;
-                _state = NexusConnectionState.Connected;
-                _rateLimit = validation.RateLimit;
-                _lastError = null;
+                    if (!_store.Save(credentials))
+                    {
+                        return NexusConnectResult.Fail(
+                            NexusErrorKind.Unknown,
+                            _store.LastError ?? "无法保存凭据。");
+                    }
+
+                    _credentials = credentials;
+                    _user = validation.User;
+                    _state = NexusConnectionState.Connected;
+                    _rateLimit = validation.RateLimit;
+                    _lastError = null;
+                    _generation++;
+                }
             }
 
             RaiseChanged();
@@ -163,38 +184,63 @@ public sealed class NexusConnectionService : INexusConnection
         {
             lock (_sync)
             {
-                _lastError = ex.Message;
-                if (ex.Kind == NexusErrorKind.Unauthorized)
+                if (_generation == startGen)
                 {
-                    _state = NexusConnectionState.Invalid;
+                    _lastError = ex.Message;
+                    if (ex.Kind == NexusErrorKind.Unauthorized
+                        && _credentials is not null
+                        && string.Equals(_credentials.ApiKey, key, StringComparison.Ordinal))
+                    {
+                        _state = NexusConnectionState.Invalid;
+                    }
                 }
             }
 
             RaiseChanged();
             return NexusConnectResult.Fail(ex.Kind, ex.Message);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
+            const string timeoutMessage = "连接 Nexus 超时，请稍后重试。";
             lock (_sync)
             {
-                _lastError = "连接 Nexus 失败：" + ex.Message;
+                if (_generation == startGen)
+                {
+                    _lastError = timeoutMessage;
+                }
             }
 
             RaiseChanged();
-            return NexusConnectResult.Fail(NexusErrorKind.Unknown, _lastError);
+            return NexusConnectResult.Fail(NexusErrorKind.Timeout, timeoutMessage);
+        }
+        catch (Exception ex)
+        {
+            var message = "连接 Nexus 失败：" + ex.Message;
+            lock (_sync)
+            {
+                if (_generation == startGen)
+                {
+                    _lastError = message;
+                }
+            }
+
+            RaiseChanged();
+            return NexusConnectResult.Fail(NexusErrorKind.Unknown, message);
         }
     }
 
     public async Task<NexusConnectResult> RefreshAsync(CancellationToken cancellationToken = default)
     {
         string? key;
+        long gen;
         lock (_sync)
         {
             key = _credentials?.ApiKey;
+            gen = _generation;
         }
 
         if (string.IsNullOrWhiteSpace(key))
@@ -205,12 +251,18 @@ public sealed class NexusConnectionService : INexusConnection
         try
         {
             var validation = await _rest.ValidateAsync(key, cancellationToken).ConfigureAwait(false);
-            NexusCredentials? updated;
-            lock (_sync)
+            lock (_storeLock)
             {
-                updated = _credentials is null
-                    ? null
-                    : _credentials with
+                lock (_sync)
+                {
+                    if (_generation != gen
+                        || _credentials is null
+                        || !string.Equals(_credentials.ApiKey, key, StringComparison.Ordinal))
+                    {
+                        return NexusConnectResult.Fail(NexusErrorKind.Unknown, "账户状态已变更。");
+                    }
+
+                    var updated = _credentials with
                     {
                         UserId = validation.User.UserId,
                         UserName = validation.User.Name,
@@ -218,19 +270,13 @@ public sealed class NexusConnectionService : INexusConnection
                         SavedAt = DateTimeOffset.UtcNow
                     };
 
-                if (updated is not null)
-                {
+                    _store.Save(updated);
                     _credentials = updated;
                     _user = validation.User;
                     _state = NexusConnectionState.Connected;
                     _rateLimit = validation.RateLimit;
                     _lastError = null;
                 }
-            }
-
-            if (updated is not null)
-            {
-                _store.Save(updated);
             }
 
             RaiseChanged();
@@ -240,42 +286,69 @@ public sealed class NexusConnectionService : INexusConnection
         {
             lock (_sync)
             {
-                _lastError = ex.Message;
-                if (ex.Kind is NexusErrorKind.Unauthorized or NexusErrorKind.Forbidden)
+                if (_generation == gen
+                    && _credentials is not null
+                    && string.Equals(_credentials.ApiKey, key, StringComparison.Ordinal))
                 {
-                    _state = NexusConnectionState.Invalid;
+                    _lastError = ex.Message;
+                    if (ex.Kind is NexusErrorKind.Unauthorized or NexusErrorKind.Forbidden)
+                    {
+                        _state = NexusConnectionState.Invalid;
+                    }
                 }
             }
 
             RaiseChanged();
             return NexusConnectResult.Fail(ex.Kind, ex.Message);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
+            const string timeoutMessage = "刷新 Nexus 账户超时，请稍后重试。";
             lock (_sync)
             {
-                _lastError = "刷新 Nexus 账户失败：" + ex.Message;
+                if (_generation == gen)
+                {
+                    _lastError = timeoutMessage;
+                }
             }
 
             RaiseChanged();
-            return NexusConnectResult.Fail(NexusErrorKind.Unknown, _lastError ?? "刷新失败。");
+            return NexusConnectResult.Fail(NexusErrorKind.Timeout, timeoutMessage);
+        }
+        catch (Exception ex)
+        {
+            var message = "刷新 Nexus 账户失败：" + ex.Message;
+            lock (_sync)
+            {
+                if (_generation == gen)
+                {
+                    _lastError = message;
+                }
+            }
+
+            RaiseChanged();
+            return NexusConnectResult.Fail(NexusErrorKind.Unknown, message);
         }
     }
 
     public Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
-        _store.Delete();
-        lock (_sync)
+        lock (_storeLock)
         {
-            _credentials = null;
-            _user = null;
-            _state = NexusConnectionState.NotConnected;
-            _rateLimit = NexusRateLimitInfo.Unknown;
-            _lastError = null;
+            lock (_sync)
+            {
+                _generation++;
+                _store.Delete();
+                _credentials = null;
+                _user = null;
+                _state = NexusConnectionState.NotConnected;
+                _rateLimit = NexusRateLimitInfo.Unknown;
+                _lastError = null;
+            }
         }
 
         RaiseChanged();

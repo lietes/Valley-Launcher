@@ -19,9 +19,9 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Company>Valley Launcher</Company>
-    <Product>Valley Launcher</Product>
-    <Version>0.1.0</Version>
+    <Company>ValleyKit</Company>
+    <Product>ValleyKit</Product>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
 </Project>

@@ -5,7 +5,7 @@
         xmlns:vm="clr-namespace:ValleyLauncher.App.ViewModels"
         xmlns:views="clr-namespace:ValleyLauncher.App.Views"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Valley Launcher"
+        Title="ValleyKit"
         Icon="/ValleyLauncher.App;component/Assets/valley.ico"
         Height="860" Width="1360" MinHeight="700" MinWidth="1040"
         WindowStartupLocation="CenterScreen"
@@ -28,6 +28,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -54,8 +55,8 @@
     <DataTemplate DataType="{x:Type vm:DiscoverPageViewModel}">
       <views:DiscoverView />
     </DataTemplate>
-    <DataTemplate DataType="{x:Type vm:ModsPageViewModel}">
-      <views:ModsView />
+    <DataTemplate DataType="{x:Type vm:ManagementPageViewModel}">
+      <views:ManagementView />
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:TasksPageViewModel}">
       <views:TasksView />
@@ -76,7 +77,7 @@
       <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
         <Image x:Name="IntroStar" Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
                VerticalAlignment="Center" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-        <TextBlock x:Name="IntroTitle" Text="Valley Launcher"
+        <TextBlock x:Name="IntroTitle" Text="ValleyKit"
                    Margin="8,0,0,0"
                    VerticalAlignment="Center"
                    FontSize="12"
@@ -123,7 +124,7 @@
                        Foreground="{DynamicResource AccentBrush}" />
           </Border>
           <TextBlock Grid.Column="1" Text="{Binding ProfileLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ProfileLabel}" Margin="9,0,5,0" VerticalAlignment="Center"
-                     FontSize="13.5" FontWeight="600" />
+                     FontSize="13.5" FontWeight="Medium" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="{Binding PlanCount}" FontSize="12" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
             <TextBlock x:Name="PlanChevron" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" Margin="8,0,0,0" FontSize="9"

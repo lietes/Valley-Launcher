@@ -13,14 +13,14 @@
       <Setter Property="MinWidth" Value="30" />
       <Setter Property="Padding" Value="5,1" />
       <Setter Property="Margin" Value="0,0,7,0" />
-      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="CornerRadius" Value="{StaticResource CompactRadius}" />
       <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineStrongBrush}" />
       <Setter Property="BorderThickness" Value="1,1,1,2" />
     </Style>
     <Style x:Key="KeyLabel" TargetType="TextBlock">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
@@ -96,6 +96,56 @@
             </StackPanel>
           </Button>
         </WrapPanel>
+        <Border Style="{StaticResource RowDivider}" Margin="0,16,0,12" />
+        <TextBlock Text="界面预览" Style="{StaticResource Body}" FontWeight="Medium" />
+        <WrapPanel>
+          <Button Content="发现模组" Tag="list" Style="{StaticResource SecondaryButton}" Click="OpenPreview" Margin="0,8,8,0" Height="34" />
+          <Button Content="模组详情" Tag="detail" Style="{StaticResource SecondaryButton}" Click="OpenPreview" Margin="0,8,8,0" Height="34" />
+          <Button Content="下载队列" Tag="queue" Style="{StaticResource SecondaryButton}" Click="OpenPreview" Margin="0,8,8,0" Height="34" />
+        </WrapPanel>
+        <TextBlock Text="本机数据" Style="{StaticResource Body}" FontWeight="Medium" Margin="0,15,0,0" />
+        <WrapPanel>
+          <Button Content="导出诊断日志" Tag="export" Style="{StaticResource SecondaryButton}" Click="UseDataTool" Margin="0,8,8,0" Height="34" />
+          <Button Content="清空图片缓存" Tag="cache" Style="{StaticResource SecondaryButton}" Click="UseDataTool" Margin="0,8,8,0" Height="34" />
+          <Button Content="重置下载队列" Tag="queue" Style="{StaticResource SecondaryButton}" Click="UseDataTool" Margin="0,8,8,0" Height="34" />
+          <Button Content="重置偏好设置" Tag="settings" Style="{StaticResource SecondaryButton}" Click="UseDataTool" Margin="0,8,8,0" Height="34" />
+        </WrapPanel>
+        <TextBlock Margin="0,15,0,0" Text="SMAPI 更新模拟" FontWeight="Medium" Style="{StaticResource Body}" />
+        <TextBlock Margin="0,4,0,0" Text="仅在内存或隔离临时目录执行，绝不触碰真实游戏目录。" Style="{StaticResource Secondary}"
+                   TextWrapping="Wrap" FontSize="12" />
+        <WrapPanel Margin="0,0,0,2">
+          <Button Content="模拟完整更新" Height="34" Style="{StaticResource SecondaryButton}" Margin="0,8,8,0"
+                  Command="{Binding DebugSimulateSmapiCommand}" CommandParameter="success"
+                  ToolTip="在上方 SMAPI 设置项演示下载进度、取消保护与绿色完成态（不改磁盘）" />
+          <Button Content="模拟失败并回滚" Height="34" Style="{StaticResource SecondaryButton}" Margin="0,8,8,0"
+                  Command="{Binding DebugSimulateSmapiCommand}" CommandParameter="rollback"
+                  ToolTip="在隔离临时沙箱实测快照备份、模拟写坏与自动还原恢复" />
+          <Button Content="重置 SMAPI 提示" Height="34" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0"
+                  Command="{Binding DebugSimulateSmapiCommand}" CommandParameter="reset"
+                  ToolTip="清空上方 SMAPI 状态栏文本" />
+        </WrapPanel>
+        <StackPanel Margin="0,8,0,0" behaviors:Motion.Present="{Binding HasSmapiUpdateMessage}" behaviors:Motion.PresentShiftY="-3">
+          <TextBlock Text="{Binding SmapiUpdateMessage}" FontSize="12" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding SmapiUpdateSucceeded}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding SmapiUpdateFailed}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource ErrBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <ProgressBar Height="3" Margin="0,5,0,0" Minimum="0" Maximum="100" BorderThickness="0"
+                       behaviors:Motion.Present="{Binding IsUpdatingSmapi}"
+                       behaviors:Motion.SmoothValue="{Binding SmapiUpdateProgress, Mode=OneWay}"
+                       IsIndeterminate="{Binding IsSmapiProgressIndeterminate, Mode=OneWay}"
+                       Background="{DynamicResource LineBrush}"
+                       Foreground="{DynamicResource AccentBrush}" />
+        </StackPanel>
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>

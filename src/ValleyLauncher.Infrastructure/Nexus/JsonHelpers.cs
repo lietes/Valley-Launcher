@@ -4,9 +4,20 @@ namespace ValleyLauncher.Infrastructure.Nexus;
 
 internal static class JsonHelpers
 {
+    public static bool TryGetObjectProperty(this JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out value))
+        {
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
     public static string GetString(this JsonElement element, string name)
     {
-        if (!element.TryGetProperty(name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (!element.TryGetObjectProperty(name, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
             return string.Empty;
         }
@@ -22,7 +33,7 @@ internal static class JsonHelpers
 
     public static long GetLong(this JsonElement element, string name)
     {
-        if (!element.TryGetProperty(name, out var value))
+        if (!element.TryGetObjectProperty(name, out var value))
         {
             return 0;
         }
@@ -39,7 +50,7 @@ internal static class JsonHelpers
         (int)Math.Clamp(GetLong(element, name), int.MinValue, int.MaxValue);
 
     public static bool GetBool(this JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) &&
+        element.TryGetObjectProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.True;
 
     public static DateTimeOffset? GetDate(this JsonElement element, string name)

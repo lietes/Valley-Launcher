@@ -11,14 +11,17 @@ public sealed record ModSourceRecord(
     string TargetFolder,
     DateTimeOffset InstalledAt);
 
-public interface IModSourceStore
+public interface IModSourceReader
+{
+    IReadOnlyList<ModSourceRecord> Load();
+
+    ModSourceRecord? Find(string? uniqueId);
+}
+
+public interface IModSourceStore : IModSourceReader
 {
     string? LastError => null;
 
-    IReadOnlyList<ModSourceRecord> Load();
-
     /// <summary>Adds or replaces records by UniqueId.</summary>
     void Record(IEnumerable<ModSourceRecord> records);
-
-    ModSourceRecord? Find(string? uniqueId);
 }

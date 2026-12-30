@@ -21,6 +21,7 @@ public sealed class NavigationPanel : Grid
         _rail.SetResourceReference(BackgroundProperty, "AccentBrush");
         _selection = new Border { Child = _rail, RenderTransform = _offset, Visibility = Visibility.Hidden };
         _selection.SetResourceReference(BackgroundProperty, "NavPillBrush");
+        _selection.SetResourceReference(Border.CornerRadiusProperty, "ItemRadius");
         var layer = new Canvas { IsHitTestVisible = false, Children = { _selection } };
         SetZIndex(layer, -1);
         SetRowSpan(layer, 5);
@@ -72,7 +73,6 @@ public sealed class NavigationPanel : Grid
         var journal = item.ActualHeight > 41;
         _selection.Width = item.ActualWidth;
         _selection.Height = item.ActualHeight;
-        _selection.CornerRadius = new CornerRadius(journal ? 9 : 6);
         _rail.Margin = new Thickness(0, journal ? 11 : 9, 0, journal ? 11 : 9);
         _selection.Visibility = Visibility.Visible;
         _offset.X = at.X;

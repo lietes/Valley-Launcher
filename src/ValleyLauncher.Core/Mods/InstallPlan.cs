@@ -113,7 +113,7 @@ public sealed record InstallPlan
 
     /// <summary>备份那一行：只有更新才会真备份。</summary>
     public string BackupText => UpdateCount == 0
-        ? "这次没有要覆盖的旧版本，不会产生备份。"
+        ? "无需备份"
         : $"覆盖前会把 {UpdateCount} 个旧版本移到\n{BackupFolder}";
 
     /// <summary>依赖那一行的汇总。</summary>

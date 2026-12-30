@@ -97,6 +97,8 @@ public partial class App : Application
             var shell = new ShellViewModel(
                 settings, theme, store, locator, scanner, enabler, new ModInstaller(scanner), profiles, launcher,
                 _nexus, new ModDeleter(), initialScan);
+            if (e.Args.Contains("--dev", StringComparer.OrdinalIgnoreCase))
+                shell.SettingsPage.UnlockDeveloperTools();
             var window = new MainWindow(shell);
             MainWindow = window;
             shell.TasksPage.InstallDownloadAsync = job =>
@@ -116,6 +118,8 @@ public partial class App : Application
             if (store.ReadError is { } readError)
                 MessageBox.Show(window, readError + "\n正在使用临时设置。请检查设置文件或 .bak 备份，恢复后重新启动。",
                     "设置未加载", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (store.NeedsWelcome && startupLink is null && window.IsVisible)
+                window.ShowWelcome();
             shell.BringToFrontRequested += () => BringToForeground(window);
 
             receiveLink = link =>
@@ -256,7 +260,7 @@ public partial class App : Application
             // 写日志失败也没有别的办法了。
         }
 
-        var caption = _started ? "Valley Launcher 发生未处理错误" : "Valley Launcher 启动失败";
+        var caption = _started ? "ValleyKit 发生未处理错误" : "ValleyKit 启动失败";
         MessageBox.Show(ex.ToString(), caption, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }

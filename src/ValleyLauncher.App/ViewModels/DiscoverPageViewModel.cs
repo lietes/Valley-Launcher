@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Collections.ObjectModel;
 using System.Net.Http;
@@ -5,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using ValleyLauncher.App.Nexus;
 using ValleyLauncher.Core.Downloads;
+using ValleyLauncher.Core.Models;
 using ValleyLauncher.Core.Mods;
 using ValleyLauncher.Core.Nexus;
 
@@ -22,7 +24,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
     private readonly IImageCache _images;
     private readonly INexusConnection _connection;
     private readonly IDownloadQueue _queue;
-    private readonly IModSourceStore _sources;
+    private readonly IModSourceReader _sources;
     private readonly Func<ModScanResult?> _localScan;
     private readonly Func<Guid, Task<string?>> _installDownload;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
@@ -30,6 +32,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
     private readonly Action _goTasks;
     private readonly Action<string> _openUrl;
     private readonly Func<bool>? _isAutoInstallEnabled;
+    private readonly Func<bool>? _isRequirementNotesParsingEnabled;
     private readonly SemaphoreSlim _imageGate = new(4);
 
     /// <summary>
@@ -47,8 +50,9 @@ public sealed class DiscoverPageViewModel : PageViewModel
     private CancellationTokenSource? _loadCts;
     private int _generation;
     private NexusModSort _sort = NexusModSort.Popular;
+    private string? _selectedCategory;
     private bool _loaded;
-    // 当前结果集的条件：要么是关键词，要么是模组尾号。刷新、排序、翻页都复用它。
+    // 当前结果集的条件：要么是关键词，要么是模组尾号。刷新、排序、分类、翻页都复用它。
     private string _filterText = string.Empty;
     private long? _filterModId;
     // 首次进入页面时先显示「加载中」，避免列表请求回来之前出现一片空白。
@@ -61,16 +65,16 @@ public sealed class DiscoverPageViewModel : PageViewModel
     private bool _messageIsError;
     private double _scrollOffset;
     private ModDetailViewModel? _detail;
-    // 分页：一页 24 个，整页取回后缓存；来回翻页不再请求，直接复用已加载的整页。
-    // 低配取向：最多保留 12 页（288 个模组），超出后淘汰最久没看的一页，避免一直翻页把内存吃满。
-    private const int MaxCachedPages = 12;
-    private readonly Dictionary<int, PageSnapshot> _pageCache = new();
+    // 分页：一页 24 个，按「搜索词 × 尾号 × 分类 × 排序 × 页码」复合键缓存，切回旧分类/排序秒开不串页。
+    private const int MaxCachedPages = 16;
+    private readonly Dictionary<PageCacheKey, PageSnapshot> _pageCache = new();
     private long _cacheClock;
 
     // 详情缓存：同一模组再次打开不再请求，最多保留 8 个详情（体积比列表页大，数量要更保守）。
     private const int MaxCachedDetails = 8;
     private readonly Dictionary<long, CachedDetail> _detailCache = new();
     private long _detailClock;
+    private readonly Stack<long> _detailHistory = new();
 
     private int _currentPage = 1;
     private int _totalPages;
@@ -84,20 +88,23 @@ public sealed class DiscoverPageViewModel : PageViewModel
         Action<string> openUrl,
         Func<ModScanResult?> localScan,
         Func<Guid, Task<string?>> installDownload,
-        Func<bool>? isAutoInstallEnabled = null)
-        : base("发现模组", "\uE721", "发现模组", "浏览 Nexus 上的 Stardew Valley 模组，挑一个文件加入下载队列。")
+        Func<bool>? isAutoInstallEnabled = null,
+        Func<bool>? isRequirementNotesParsingEnabled = null,
+        IModSourceReader? localSources = null)
+        : base("发现模组", "\uE721", "发现模组", string.Empty)
     {
         _catalog = services.Catalog;
         _images = services.Images;
         _connection = services.Connection;
         _queue = services.Downloads;
-        _sources = services.Sources;
+        _sources = localSources ?? services.Sources;
         _localScan = localScan;
         _installDownload = installDownload;
         _goSettings = goSettings;
         _goTasks = goTasks;
         _openUrl = openUrl;
         _isAutoInstallEnabled = isAutoInstallEnabled;
+        _isRequirementNotesParsingEnabled = isRequirementNotesParsingEnabled;
         _queue.JobChanged += OnDownloadJobChanged;
         _queue.JobsChanged += (_, _) => OnUiThread(() => VisibleDetail?.RefreshDownloadState());
 
@@ -126,6 +133,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
         {
             if (card is not null)
             {
+                _detailHistory.Clear();
                 _ = ShowDetailAsync(card.ModId, null);
             }
         });
@@ -137,13 +145,18 @@ public sealed class DiscoverPageViewModel : PageViewModel
             SetSearchTextSilently(string.Empty);
             _filterText = string.Empty;
             _filterModId = null;
-            _ = ReloadAsync(BuildCurrentQuery(0));
+            _ = ReloadAsync(BuildCurrentQuery(0), useCache: true);
         });
+        SelectCategoryCommand = new RelayCommand<string?>(category => SetCategory(category, exitModId: true));
+        ClearCategoryCommand = new RelayCommand(() => SetCategory(null, exitModId: false), () => HasSelectedCategory);
+        SelectSortCommand = new RelayCommand<NexusModSort>(sort => SetSort(sort));
     }
 
     public ObservableCollection<ModCardViewModel> Mods { get; } = new();
 
-    public IReadOnlyList<string> SortLabels { get; } = ["热门", "最新发布", "最近更新"];
+    public IReadOnlyList<NexusCategoryGroup> CategoryGroups => NexusCategories.Groups;
+
+    public IReadOnlyList<NexusSortOption> SortOptions => NexusCategories.SortOptions;
 
     public RelayCommand SearchCommand { get; }
 
@@ -169,29 +182,81 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
     public RelayCommand ClearSearchCommand { get; }
 
+    public RelayCommand<string?> SelectCategoryCommand { get; }
+
+    public RelayCommand ClearCategoryCommand { get; }
+
+    public RelayCommand<NexusModSort> SelectSortCommand { get; }
+
     public string SearchText
     {
         get => _searchText;
         set => Set(ref _searchText, value);
     }
 
-    public int SortIndex
-    {
-        get => (int)_sort;
-        set
-        {
-            var clamped = Math.Clamp(value, 0, 2);
-            if ((int)_sort == clamped)
-            {
-                return;
-            }
+    public string? SelectedCategory => _selectedCategory;
 
-            _sort = (NexusModSort)clamped;
-            Raise();
-            if (_loaded && !_isDetailVisible)
-            {
-                _ = ReloadAsync(BuildCurrentQuery(0));
-            }
+    public bool HasSelectedCategory => !string.IsNullOrWhiteSpace(_selectedCategory);
+
+    public string SelectedCategoryLabel => HasSelectedCategory
+        ? NexusCategories.Translate(_selectedCategory)
+        : "全部分类";
+
+    public string SelectedCategoryToolTip => HasSelectedCategory
+        ? $"{SelectedCategoryLabel}（{_selectedCategory}）"
+        : "按 Nexus 星露谷官方分类筛选";
+
+    public NexusModSort SelectedSort => _sort;
+
+    public string SelectedSortLabel => NexusCategories.SortLabel(_sort);
+
+    public string SelectedSortToolTip => _sort == NexusModSort.Trending
+        ? "排序方式：近 30 天内发布，按推荐数排序"
+        : $"排序方式：{SelectedSortLabel}";
+
+    public void SetCategory(string? rawCategory, bool exitModId = true)
+    {
+        var normalized = string.IsNullOrWhiteSpace(rawCategory) ? null : rawCategory.Trim();
+        var sameCategory = string.Equals(_selectedCategory, normalized, StringComparison.OrdinalIgnoreCase);
+        var shouldExitModId = exitModId && _filterModId.HasValue;
+        if (sameCategory && !shouldExitModId)
+        {
+            return;
+        }
+
+        _selectedCategory = normalized;
+        if (shouldExitModId)
+        {
+            // 若此前处于精确尾号搜索，在分类面板中点选任意分类或「全部分类」都会退出尾号模式并按分类浏览。
+            _filterModId = null;
+            SetSearchTextSilently(string.Empty);
+        }
+
+        Raise(nameof(SelectedCategory));
+        Raise(nameof(HasSelectedCategory));
+        Raise(nameof(SelectedCategoryLabel));
+        Raise(nameof(SelectedCategoryToolTip));
+        ClearCategoryCommand.RaiseCanExecuteChanged();
+        if (_loaded && !_isDetailVisible && (!sameCategory || shouldExitModId) && !_filterModId.HasValue)
+        {
+            _ = ReloadAsync(BuildCurrentQuery(0), useCache: true);
+        }
+    }
+
+    public void SetSort(NexusModSort sort)
+    {
+        if (_sort == sort)
+        {
+            return;
+        }
+
+        _sort = sort;
+        Raise(nameof(SelectedSort));
+        Raise(nameof(SelectedSortLabel));
+        Raise(nameof(SelectedSortToolTip));
+        if (_loaded && !_isDetailVisible && !_filterModId.HasValue)
+        {
+            _ = ReloadAsync(BuildCurrentQuery(0), useCache: true);
         }
     }
 
@@ -274,6 +339,8 @@ public sealed class DiscoverPageViewModel : PageViewModel
         private set => Set(ref _countText, value);
     }
 
+    private string _displayMessage = string.Empty;
+
     public string? Message
     {
         get => _message;
@@ -281,11 +348,18 @@ public sealed class DiscoverPageViewModel : PageViewModel
         {
             if (Set(ref _message, value))
             {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    _displayMessage = value;
+                    Raise(nameof(DisplayMessage));
+                }
                 Raise(nameof(HasMessage));
                 Raise(nameof(IsEmptyStateVisible));
             }
         }
     }
+
+    public string DisplayMessage => _displayMessage;
 
     public bool HasMessage => !string.IsNullOrWhiteSpace(_message);
 
@@ -339,6 +413,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
     }
 
     internal Action? OnDownloadEnqueued { get; set; }
+    internal Func<bool>? AcceptInstallNotice { get; set; }
 
     /// <summary>Called by the shell whenever the page becomes current.</summary>
     public void OnNavigatedTo()
@@ -356,7 +431,145 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
     private ModDetailViewModel? VisibleDetail => IsDetailVisible ? Detail : null;
 
-    internal void RefreshLocalInstallation() => VisibleDetail?.RefreshInstallation(_localScan(), _sources);
+    internal void RefreshLocalInstallation()
+    {
+        var scan = _localScan();
+        VisibleDetail?.RefreshInstallation(scan, _sources);
+        RefreshCardsInstallation(Mods, scan);
+    }
+
+    private void RefreshCardsInstallation(IReadOnlyList<ModCardViewModel> cards, ModScanResult? scan)
+    {
+        if (cards.Count == 0)
+        {
+            return;
+        }
+
+        if (scan is null)
+        {
+            foreach (var card in cards)
+            {
+                card.SetInstallation(CardInstallState.NotInstalled, null);
+            }
+            return;
+        }
+
+        var index = BuildLocalInstallIndex(scan, _sources);
+        foreach (var card in cards)
+        {
+            if (!index.TryGetValue(card.ModId, out var info))
+            {
+                card.SetInstallation(CardInstallState.NotInstalled, null);
+                continue;
+            }
+
+            if (info.AllDisabled)
+            {
+                card.SetInstallation(CardInstallState.Disabled, info.VersionLabel);
+                continue;
+            }
+
+            var hasUpdate = info.IsHealthy
+                && info.Version is { } localVer
+                && ModDetailViewModel.TryParseVersion(card.Model.Version) is { } remoteVer
+                && remoteVer > localVer;
+            card.SetInstallation(
+                hasUpdate ? CardInstallState.UpdateAvailable : CardInstallState.Installed,
+                info.VersionLabel);
+        }
+    }
+
+    private readonly record struct LocalInstallInfo(
+        SemanticVersion? Version,
+        string? VersionLabel,
+        bool AllDisabled,
+        bool IsHealthy);
+
+    private static Dictionary<long, LocalInstallInfo> BuildLocalInstallIndex(ModScanResult scan, IModSourceReader sources)
+    {
+        var result = new Dictionary<long, LocalInstallInfo>();
+
+        if (!string.IsNullOrWhiteSpace(scan.SmapiVersion))
+        {
+            var trimmed = scan.SmapiVersion.Trim();
+            result[2400] = new LocalInstallInfo(
+                ModDetailViewModel.TryParseVersion(trimmed),
+                ModDetailViewModel.VersionLabel(trimmed),
+                AllDisabled: false,
+                IsHealthy: true);
+        }
+
+        var sourceByUniqueId = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var record in sources.Load())
+        {
+            if (record is null || record.ModId <= 0 || string.IsNullOrWhiteSpace(record.UniqueId))
+            {
+                continue;
+            }
+
+            if (!string.Equals(record.GameDomain, NexusConstants.GameDomain, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            sourceByUniqueId[record.UniqueId] = record.ModId;
+        }
+
+        var grouped = new Dictionary<long, List<ScannedMod>>();
+        foreach (var mod in scan.Mods)
+        {
+            if (mod.Manifest is not { } manifest)
+            {
+                continue;
+            }
+
+            var modId = NexusUpdateKeyParser.TryParseNexusModId(manifest.UpdateKeys);
+            if (modId is null
+                && !NexusUpdateKeyParser.HasAnyNexusKey(manifest.UpdateKeys)
+                && !string.IsNullOrWhiteSpace(manifest.UniqueId)
+                && sourceByUniqueId.TryGetValue(manifest.UniqueId, out var fallbackId))
+            {
+                modId = fallbackId;
+            }
+
+            if (modId is not > 0)
+            {
+                continue;
+            }
+
+            if (!grouped.TryGetValue(modId.Value, out var list))
+            {
+                grouped[modId.Value] = list = new List<ScannedMod>(1);
+            }
+
+            list.Add(mod);
+        }
+
+        foreach (var (modId, mods) in grouped)
+        {
+            if (modId == 2400 && result.ContainsKey(2400))
+            {
+                continue;
+            }
+
+            var allDisabled = mods.All(m => m.IsDisabled);
+            var isHealthy = mods.All(m => !m.Issues.Any(i => i.Kind is ModIssueKind.BrokenManifest or ModIssueKind.DuplicateUniqueId));
+            var parsedVersions = mods
+                .Select(m => ModDetailViewModel.TryParseVersion(m.Manifest?.Version))
+                .Distinct()
+                .ToArray();
+            var rawVersions = mods
+                .Select(m => m.Manifest?.Version?.Trim())
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var agreedVersion = parsedVersions.Length == 1 ? parsedVersions[0] : null;
+            var label = rawVersions.Length == 1 ? ModDetailViewModel.VersionLabel(rawVersions[0]) : null;
+            result[modId] = new LocalInstallInfo(agreedVersion, label, allDisabled, isHealthy);
+        }
+
+        return result;
+    }
 
     private void RefreshDetail(ModDetailViewModel detail)
     {
@@ -368,20 +581,36 @@ public sealed class DiscoverPageViewModel : PageViewModel
     {
         OnUiThread(() =>
         {
-            if (VisibleDetail is not { } detail || detail.Model.ModId != job.ModId)
+            var completed = job.State == DownloadState.Done;
+            if (completed)
+            {
+                RefreshCardsInstallation(Mods, _localScan());
+            }
+
+            if (VisibleDetail is not { } detail)
             {
                 return;
             }
 
-            var completed = job.State == DownloadState.Done;
+            var isSelf = detail.Model.ModId == job.ModId;
+            var isRequirement = detail.HasRequirementMod(job.ModId);
+            if (!isSelf && !isRequirement)
+            {
+                return;
+            }
+
             if (completed)
             {
                 detail.RefreshInstallation(_localScan(), _sources);
             }
 
-            if (detail.SelectedFile?.FileId == job.FileId)
+            if (isSelf && detail.SelectedFile?.FileId == job.FileId)
             {
                 detail.RefreshDownloadState(completed ? job.Id : null);
+            }
+            else if (isRequirement)
+            {
+                detail.RefreshRequirementJobs();
             }
         });
     }
@@ -409,8 +638,23 @@ public sealed class DiscoverPageViewModel : PageViewModel
     public async Task OpenModAsync(long modId, MissingModRowViewModel? recovery = null)
     {
         _loaded = true;
+        _detailHistory.Clear();
         SearchText = modId.ToString();
         await ShowDetailAsync(modId, null, recovery: recovery);
+    }
+
+    private async Task OpenRequirementModAsync(long modId)
+    {
+        if (Detail is { } current && current.Model.ModId != modId)
+        {
+            current.CloseDescription();
+            if (_detailHistory.Count < 16)
+            {
+                _detailHistory.Push(current.Model.ModId);
+            }
+        }
+
+        await ShowDetailAsync(modId, null);
     }
 
     public async Task SearchForTextAsync(string query)
@@ -422,6 +666,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
             IsDetailLoading = false;
         }
 
+        _detailHistory.Clear();
         IsDetailVisible = false;
         if (Detail is not null)
         {
@@ -441,19 +686,19 @@ public sealed class DiscoverPageViewModel : PageViewModel
             case NexusInputKind.Empty:
                 _filterText = string.Empty;
                 _filterModId = null;
-                await ReloadAsync(BuildCurrentQuery(0));
+                await ReloadAsync(BuildCurrentQuery(0), useCache: true);
                 return;
             case NexusInputKind.Keyword:
                 _filterText = input.Keyword ?? _searchText.Trim();
                 _filterModId = null;
-                await ReloadAsync(BuildCurrentQuery(0));
+                await ReloadAsync(BuildCurrentQuery(0), useCache: true);
                 return;
             case NexusInputKind.ModId:
             case NexusInputKind.NexusUrl:
-                // 尾号/链接也只查列表，由用户点卡片进详情，和关键词搜索行为一致。
+                // 尾号/链接也只查列表，由用户点卡片进详情，且服务端查询自动忽略分类限制。
                 _filterText = string.Empty;
                 _filterModId = input.ModId;
-                await ReloadAsync(BuildCurrentQuery(0));
+                await ReloadAsync(BuildCurrentQuery(0), useCache: true);
                 return;
             case NexusInputKind.NxmLink when NxmLinkParser.TryParse(_searchText, out var link, out _):
                 await OpenNxmAsync(link!);
@@ -465,7 +710,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
             default:
                 _filterText = _searchText.Trim();
                 _filterModId = null;
-                await ReloadAsync(BuildCurrentQuery(0));
+                await ReloadAsync(BuildCurrentQuery(0), useCache: true);
                 return;
         }
     }
@@ -478,7 +723,8 @@ public sealed class DiscoverPageViewModel : PageViewModel
             return;
         }
 
-        await ReloadAsync(BuildCurrentQuery(0));
+        _pageCache.Clear();
+        await ReloadAsync(BuildCurrentQuery(0), useCache: false);
     }
 
     private NexusModQuery BuildCurrentQuery(int offset) =>
@@ -490,20 +736,26 @@ public sealed class DiscoverPageViewModel : PageViewModel
     {
         var trimmed = text.Trim();
         return trimmed.Length == 0
-            ? NexusModQuery.Browse(_sort, offset, PageSize)
-            : new NexusModQuery(trimmed, _sort, offset, PageSize);
+            ? NexusModQuery.Browse(_sort, offset, PageSize, _selectedCategory)
+            : new NexusModQuery(trimmed, _sort, offset, PageSize, null, _selectedCategory);
     }
 
-    private async Task ReloadAsync(NexusModQuery query)
+    private PageCacheKey BuildCacheKey(int page) => new(
+        _filterModId.HasValue ? string.Empty : _filterText.Trim(),
+        _filterModId,
+        _filterModId.HasValue ? string.Empty : (_selectedCategory ?? string.Empty),
+        _filterModId.HasValue ? NexusModSort.Popular : _sort,
+        page);
+
+    private async Task ReloadAsync(NexusModQuery query, bool useCache = false)
     {
-        // 换条件（搜索/排序/刷新）就丢弃整页缓存，重新从第 1 页开始。
+        // 换条件（分类/排序/搜索）回到第 1 页；依赖多维缓存键隔离，切回旧分类可直接命中缓存秒开。
         _ = query;
-        _pageCache.Clear();
         TotalCount = 0;
         TotalPages = 0;
         CurrentPage = 0;
         PageJumpText = string.Empty;
-        await LoadPageAsync(1, useCache: false);
+        await LoadPageAsync(1, useCache: useCache);
     }
 
     private async Task GoToPageAsync(int page)
@@ -521,34 +773,43 @@ public sealed class DiscoverPageViewModel : PageViewModel
         await LoadPageAsync(page, useCache: true);
     }
 
+    internal Func<CancellationToken, Task>? ExitResultsAsync { get; set; }
+
     private async Task LoadPageAsync(int page, bool useCache)
     {
         var generation = ++_generation;
         CancelLoad();
         var cts = new CancellationTokenSource();
         _loadCts = cts;
-        if (useCache && _pageCache.TryGetValue(page, out var cached))
+        var token = cts.Token;
+        var cacheKey = BuildCacheKey(page);
+        // 请求与旧卡片的退场同时进行，快速切换只显示最后一次结果。
+        var exit = Mods.Count > 0 && IsListVisible && ExitResultsAsync is { } animate
+            ? animate(token) : Task.CompletedTask;
+        if (useCache && _pageCache.TryGetValue(cacheKey, out var cached))
         {
-            // 整页缓存命中：直接换页显示，不发请求、不进加载态。
+            await exit;
+            if (generation != _generation || token.IsCancellationRequested) return;
             cached.LastUsed = ++_cacheClock;
             ShowPage(cached, page);
             ScrollOffset = 0;
-            _ = LoadImagesAsync(cached.Cards, cts.Token);
+            _ = LoadImagesAsync(cached.Cards, token);
             return;
         }
-
-        SetState(ResultState.Loading);
-        ResetForLoading();
 
         try
         {
             var query = BuildCurrentQuery((page - 1) * PageSize);
-            // 把首次 JSON 反射、系统代理探测与 HTTP 发送彻底移出 UI 线程，避免点开「发现模组」瞬间卡顿。
-            var result = await Task.Run(() => _catalog.GetModsAsync(query, cts.Token), cts.Token);
-            if (generation != _generation)
+            var pending = Task.Run(() => _catalog.GetModsAsync(query, token), token);
+            await exit;
+            if (generation == _generation && !token.IsCancellationRequested && !pending.IsCompletedSuccessfully)
             {
-                return;
+                SetState(ResultState.Loading);
+                ResetForLoading();
             }
+
+            var result = await pending;
+            if (generation != _generation || token.IsCancellationRequested) return;
 
             var snapshot = new PageSnapshot(
                 result.Items.Select(item => new ModCardViewModel(item)).ToList(),
@@ -557,11 +818,11 @@ public sealed class DiscoverPageViewModel : PageViewModel
             {
                 LastUsed = ++_cacheClock,
             };
-            _pageCache[page] = snapshot;
-            TrimPageCache();
+            _pageCache[cacheKey] = snapshot;
+            TrimPageCache(cacheKey);
             ShowPage(snapshot, page);
             ScrollOffset = 0;
-            _ = LoadImagesAsync(snapshot.Cards, cts.Token);
+            _ = LoadImagesAsync(snapshot.Cards, token);
         }
         catch (OperationCanceledException)
         {
@@ -577,16 +838,16 @@ public sealed class DiscoverPageViewModel : PageViewModel
     }
 
     /// <summary>缓存超过上限时淘汰最久没打开的一页（不淘汰当前页）。</summary>
-    private void TrimPageCache()
+    private void TrimPageCache(PageCacheKey keep)
     {
         while (_pageCache.Count > MaxCachedPages)
         {
             var oldest = _pageCache
-                .Where(pair => pair.Key != CurrentPage)
+                .Where(pair => !pair.Key.Equals(keep))
                 .OrderBy(pair => pair.Value.LastUsed)
                 .Select(pair => pair.Key)
                 .FirstOrDefault();
-            if (oldest == 0)
+            if (oldest is null)
             {
                 return;
             }
@@ -597,14 +858,33 @@ public sealed class DiscoverPageViewModel : PageViewModel
 
     private void ShowPage(PageSnapshot snapshot, int page)
     {
+        Message = null;
+        MessageIsError = false;
         CurrentPage = page;
         TotalCount = snapshot.TotalCount;
         TotalPages = snapshot.TotalPages;
-        CountText = snapshot.TotalCount == 0
-            ? string.Empty
-            : $"第 {CurrentPage} / {TotalPages} 页 · 共 {snapshot.TotalCount} 个模组";
+        if (snapshot.TotalCount == 0)
+        {
+            CountText = string.Empty;
+        }
+        else
+        {
+            var prefix = new List<string>(2);
+            if (!_filterModId.HasValue && _sort == NexusModSort.Trending)
+            {
+                prefix.Add("近 30 天热门");
+            }
+            if (!_filterModId.HasValue && HasSelectedCategory)
+            {
+                prefix.Add(SelectedCategoryLabel);
+            }
+
+            var baseText = $"第 {CurrentPage} / {TotalPages} 页 · 共 {snapshot.TotalCount:N0} 个模组";
+            CountText = prefix.Count > 0 ? $"{string.Join(" · ", prefix)} · {baseText}" : baseText;
+        }
 
         Mods.Clear();
+        RefreshCardsInstallation(snapshot.Cards, _localScan());
         foreach (var card in snapshot.Cards)
         {
             Mods.Add(card);
@@ -658,6 +938,13 @@ public sealed class DiscoverPageViewModel : PageViewModel
             previous = number;
         }
     }
+
+    private sealed record PageCacheKey(
+        string SearchText,
+        long? ModId,
+        string Category,
+        NexusModSort Sort,
+        int Page);
 
     /// <summary>一页的完整快照；LastUsed 用于缓存淘汰。</summary>
     private sealed class PageSnapshot(List<ModCardViewModel> cards, int totalCount, int totalPages)
@@ -715,6 +1002,7 @@ public sealed class DiscoverPageViewModel : PageViewModel
         if (ticket is null && recovery is null && TryGetCachedDetail(modId, out var cached) && cached is not null)
         {
             IsDetailLoading = false;
+            cached.ClearTransientStatus();
             RefreshDetail(cached);
             cached.IsRevealed = true;
             Detail = cached;
@@ -757,7 +1045,13 @@ public sealed class DiscoverPageViewModel : PageViewModel
                 _installDownload,
                 ticket,
                 _isAutoInstallEnabled, blocks, _images,
-                () => OnDownloadEnqueued?.Invoke(), recovery);
+                () => OnDownloadEnqueued?.Invoke(), recovery,
+                OpenRequirementModAsync,
+                id => _catalog.GetModAsync(id),
+                _isRequirementNotesParsingEnabled)
+            {
+                AcceptInstallNotice = () => AcceptInstallNotice?.Invoke() != false
+            };
             if (automatic is not null && _isAutoInstallEnabled?.Invoke() == true)
                 await detail.TryAutoDownloadAsync(automatic);
             if (generation != _generation) return;
@@ -826,56 +1120,42 @@ public sealed class DiscoverPageViewModel : PageViewModel
         }
     }
 
-    private async Task LoadImagesAsync(IReadOnlyList<ModCardViewModel> cards, CancellationToken cancellationToken)
+    private Task LoadImagesAsync(IReadOnlyList<ModCardViewModel> cards, CancellationToken token) =>
+        Task.WhenAll(cards.Where(card => !card.HasCover && !string.IsNullOrWhiteSpace(card.ThumbnailUrl))
+            .Select(card => LoadCardImageAsync(card, token)));
+
+    private async Task LoadCardImageAsync(ModCardViewModel card, CancellationToken token)
     {
-        foreach (var card in cards)
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(card.ThumbnailUrl) || card.HasCover)
-            {
-                continue;
-            }
-
+            await _imageGate.WaitAsync(token);
             try
             {
-                await _imageGate.WaitAsync(cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            try
-            {
-                var bytes = await _images.GetAsync(card.ThumbnailUrl, cancellationToken);
-                var image = await ImageHelper.DecodeAsync(bytes, 320, cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (image is not null)
-                {
+                var bytes = await _images.GetAsync(card.ThumbnailUrl, token);
+                var image = await ImageHelper.DecodeAsync(bytes, 320, token);
+                if (!token.IsCancellationRequested && image is not null)
                     card.SetCover(image);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception)
-            {
-                // Missing images keep the placeholder.
             }
             finally
             {
                 _imageGate.Release();
             }
         }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            // 单张封面失败时保留占位，不影响后面的卡片。
+        }
     }
 
     private void CloseDetail()
     {
+        if (Detail is { IsDescriptionExpanded: true } expanded)
+        {
+            expanded.CloseDescription();
+            return;
+        }
+
         if (_isDetailLoading)
         {
             // 加载中点返回：作废这次详情请求，避免它回来后又把页面打开。
@@ -884,18 +1164,26 @@ public sealed class DiscoverPageViewModel : PageViewModel
             IsDetailLoading = false;
         }
 
+        if (_detailHistory.Count > 0)
+        {
+            var previousModId = _detailHistory.Pop();
+            _ = ShowDetailAsync(previousModId, null);
+            return;
+        }
+
         IsDetailVisible = false;
 
         // 详情视图保留在树上（只是隐藏），下次打开同一个模组可以直接复用，避免重建整页卡顿。
         if (Detail is not null)
         {
+            Detail.ClearTransientStatus();
             Detail.IsRevealed = false;
         }
 
         // 从 nxm 直达详情时背后没有列表，返回后重新查一次当前条件，避免停在空白页。
         if (Mods.Count == 0)
         {
-            _ = ReloadAsync(BuildCurrentQuery(0));
+            _ = ReloadAsync(BuildCurrentQuery(0), useCache: true);
         }
         else
         {

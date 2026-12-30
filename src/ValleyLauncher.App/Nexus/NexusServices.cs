@@ -55,12 +55,13 @@ public sealed class NexusServices : IDisposable
     public static NexusServices Create(AppSettings settings, string dataDirectory)
     {
         var http = new NexusHttpClients();
-        var throttle = new NexusRequestThrottle();
-        var rest = new NexusRestClient(http.Api, throttle);
+        var restThrottle = new NexusRequestThrottle(TimeSpan.FromMilliseconds(200));
+        var catalogThrottle = new NexusRequestThrottle();
+        var rest = new NexusRestClient(http.Api, restThrottle);
         var connection = new NexusConnectionService(
             new DpapiSecretStore(Path.Combine(dataDirectory, "credentials.dat")),
             rest);
-        var catalog = new NexusGraphQlCatalog(http.Api, throttle);
+        var catalog = new NexusGraphQlCatalog(http.Api, catalogThrottle);
         var queue = new DownloadQueue(
             new DownloadResolver(connection, rest),
             new QueueStore(Path.Combine(dataDirectory, "downloads-queue.json")),
@@ -92,10 +93,11 @@ public sealed class NexusServices : IDisposable
 
     public void Dispose()
     {
-        _http?.Dispose();
         if (Downloads is IDisposable disposable)
         {
             disposable.Dispose();
         }
+
+        _http?.Dispose();
     }
 }

@@ -138,4 +138,10 @@ public interface INexusCatalog
         CancellationToken cancellationToken = default);
 
     Task<NexusModDetail> GetModAsync(long modId, CancellationToken cancellationToken = default);
+
+    /// <summary>Batch-fetches latest remote versions for multiple Nexus mod IDs in minimal requests.</summary>
+    Task<IReadOnlyDictionary<long, string>> GetLatestVersionsAsync(
+        IReadOnlyCollection<long> modIds,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<long, string>>(new Dictionary<long, string>());
 }

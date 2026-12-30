@@ -1,11 +1,16 @@
-using System.Globalization;
+using ValleyLauncher.Core.Models;
 using ValleyLauncher.Core.Mods;
+using ValleyLauncher.Core.Nexus;
 
 namespace ValleyLauncher.App.ViewModels;
 
 /// <summary>「我的模组」页内模组信息浮层的只读视图模型。</summary>
 public sealed class ModInfoModalViewModel : ObservableObject
 {
+    private bool _isCheckingUpdate;
+    private bool _hasUpdate;
+    private bool _isUpToDate;
+    private string? _latestVersionLabel;
     public ModInfoModalViewModel(
         ScannedMod mod,
         ModSourceRecord? source,
@@ -48,8 +53,9 @@ public sealed class ModInfoModalViewModel : ObservableObject
         Issues = mod.Issues;
         HasErrorIssue = Issues.Any(i => i.Severity == ModIssueSeverity.Error);
 
-        NexusModId = TryParseNexusModId(mod.Manifest?.UpdateKeys)
-            ?? (source is { ModId: > 0 } ? source.ModId : null);
+        NexusModId = NexusUpdateKeyParser.TryParseNexusModId(mod.Manifest?.UpdateKeys)
+            ?? (!NexusUpdateKeyParser.HasAnyNexusKey(mod.Manifest?.UpdateKeys) && source is { ModId: > 0 }
+                ? source.ModId : null);
         SourceSummary = BuildSourceSummary(NexusModId, source);
 
         OpenFolderCommand = new RelayCommand(openFolder);
@@ -118,6 +124,114 @@ public sealed class ModInfoModalViewModel : ObservableObject
 
     public string SourceSummary { get; }
 
+    public bool IsCheckingUpdate
+    {
+        get => _isCheckingUpdate;
+        private set
+        {
+            if (Set(ref _isCheckingUpdate, value))
+            {
+                RaiseUpdateProperties();
+            }
+        }
+    }
+
+    public bool HasUpdate
+    {
+        get => _hasUpdate;
+        private set
+        {
+            if (Set(ref _hasUpdate, value))
+            {
+                RaiseUpdateProperties();
+            }
+        }
+    }
+
+    public bool IsUpToDate
+    {
+        get => _isUpToDate;
+        private set
+        {
+            if (Set(ref _isUpToDate, value))
+            {
+                RaiseUpdateProperties();
+            }
+        }
+    }
+
+    public string UpdateBadgeText => HasUpdate
+        ? $"可更新至 {_latestVersionLabel}"
+        : IsUpToDate
+            ? "已是最新"
+            : IsCheckingUpdate
+                ? "检查更新中…"
+                : string.Empty;
+
+    public bool HasUpdateBadge => !string.IsNullOrWhiteSpace(UpdateBadgeText);
+
+    public string PrimaryDiscoverButtonText => HasUpdate ? "前往更新" : "在发现页查看详情";
+
+    internal void BeginUpdateCheck()
+    {
+        _hasUpdate = false;
+        _isUpToDate = false;
+        _latestVersionLabel = null;
+        _isCheckingUpdate = true;
+        RaiseUpdateProperties();
+    }
+
+    internal void ApplyRemoteVersion(string? remoteVersion)
+    {
+        _isCheckingUpdate = false;
+        _hasUpdate = false;
+        _isUpToDate = false;
+        _latestVersionLabel = null;
+
+        var local = TryParseVersion(Mod.Manifest?.Version);
+        var remote = TryParseVersion(remoteVersion);
+        if (local is not null && remote is not null)
+        {
+            var cmp = remote.CompareTo(local);
+            if (cmp > 0)
+            {
+                _hasUpdate = true;
+                _latestVersionLabel = ModDetailViewModel.VersionLabel(remoteVersion);
+            }
+            else
+            {
+                _isUpToDate = true;
+            }
+        }
+
+        RaiseUpdateProperties();
+    }
+
+    internal void CancelUpdateCheck()
+    {
+        if (!_isCheckingUpdate) return;
+        _isCheckingUpdate = false;
+        RaiseUpdateProperties();
+    }
+
+    private void RaiseUpdateProperties()
+    {
+        Raise(nameof(IsCheckingUpdate));
+        Raise(nameof(HasUpdate));
+        Raise(nameof(IsUpToDate));
+        Raise(nameof(UpdateBadgeText));
+        Raise(nameof(HasUpdateBadge));
+        Raise(nameof(PrimaryDiscoverButtonText));
+    }
+
+    private static SemanticVersion? TryParseVersion(string? text)
+    {
+        var value = text?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (value.StartsWith("v", StringComparison.OrdinalIgnoreCase)) value = value[1..];
+        return SemanticVersion.TryParse(value, out var ver) ? ver : null;
+    }
+
     public RelayCommand OpenFolderCommand { get; }
 
     public RelayCommand OpenInDiscoverCommand { get; }
@@ -158,45 +272,6 @@ public sealed class ModInfoModalViewModel : ObservableObject
             });
 
         return string.Join(Environment.NewLine, lines);
-    }
-
-    private static long? TryParseNexusModId(IReadOnlyList<string>? updateKeys)
-    {
-        if (updateKeys is null || updateKeys.Count == 0)
-        {
-            return null;
-        }
-
-        foreach (var raw in updateKeys)
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            var trimmed = raw.Trim();
-            if (!trimmed.StartsWith("Nexus:", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var value = trimmed["Nexus:".Length..].Trim();
-            var subkey = value.IndexOf('@');
-            if (subkey >= 0)
-            {
-                value = value[..subkey].Trim();
-            }
-
-            if (value.Length > 0 &&
-                value.All(char.IsAsciiDigit) &&
-                long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) &&
-                id > 0)
-            {
-                return id;
-            }
-        }
-
-        return null;
     }
 
     private static string BuildSourceSummary(long? nexusModId, ModSourceRecord? source)

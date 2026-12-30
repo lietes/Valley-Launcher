@@ -14,7 +14,7 @@ public sealed class SegmentedPanel : Grid
 
     public static readonly DependencyProperty PillCornerRadiusProperty = DependencyProperty.Register(
         nameof(PillCornerRadius), typeof(CornerRadius), typeof(SegmentedPanel),
-        new PropertyMetadata(new CornerRadius(6), (d, e) => ((SegmentedPanel)d)._pill.CornerRadius = (CornerRadius)e.NewValue));
+        new PropertyMetadata(new CornerRadius(3), (d, e) => ((SegmentedPanel)d)._pill.CornerRadius = (CornerRadius)e.NewValue));
 
     public Brush? PillBackground
     {
@@ -39,7 +39,7 @@ public sealed class SegmentedPanel : Grid
     {
         _pill = new Border
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = PillCornerRadius,
             RenderTransformOrigin = new Point(0, 0.5),
             RenderTransform = new TransformGroup { Children = { _scale, _offset } },
             Visibility = Visibility.Hidden

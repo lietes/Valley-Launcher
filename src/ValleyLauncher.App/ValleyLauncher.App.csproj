@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ValleyLauncher.App.Tests" />
     <ProjectReference Include="..\ValleyLauncher.Core\ValleyLauncher.Core.csproj" />
     <ProjectReference Include="..\ValleyLauncher.Infrastructure\ValleyLauncher.Infrastructure.csproj" />
   </ItemGroup>

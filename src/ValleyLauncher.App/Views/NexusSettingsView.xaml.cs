@@ -1,6 +1,7 @@
 using System.Windows;
 using System.ComponentModel;
 using System.Windows.Controls;
+using ValleyLauncher.App.Behaviors;
 using ValleyLauncher.App.ViewModels;
 
 namespace ValleyLauncher.App.Views;
@@ -13,7 +14,31 @@ public partial class NexusSettingsView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Loaded += (_, _) => SyncApiKeyBox();
+        Loaded += (_, _) =>
+        {
+            SyncApiKeyBox();
+            SyncConnectionFields(immediate: true);
+        };
+    }
+
+    private void SyncConnectionFields(bool immediate = false)
+    {
+        var open = _viewModel?.NexusConnected != true || AccountDetails.IsChecked == true;
+        if (immediate)
+        {
+            Motion.SnapExpandOpen(ConnectionFields, open);
+            return;
+        }
+
+        Motion.SetExpandOpen(ConnectionFields, open);
+    }
+
+    private void OnAccountDetailsToggle(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded)
+        {
+            SyncConnectionFields();
+        }
     }
 
     private void SyncApiKeyBox()
@@ -45,6 +70,7 @@ public partial class NexusSettingsView : UserControl
             PropertyChangedEventManager.RemoveHandler(_viewModel, OnViewModelChanged, string.Empty);
         }
 
+        AccountDetails.IsChecked = false;
         _viewModel = e.NewValue as SettingsPageViewModel;
         if (_viewModel is not null)
         {
@@ -54,10 +80,20 @@ public partial class NexusSettingsView : UserControl
                 SyncApiKeyBox();
             }
         }
+        SyncConnectionFields(immediate: true);
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SettingsPageViewModel.NexusConnected))
+        {
+            if (_viewModel?.NexusConnected != true)
+            {
+                AccountDetails.IsChecked = false;
+            }
+            SyncConnectionFields();
+        }
+
         if (e.PropertyName != nameof(SettingsPageViewModel.ApiKeyInput) || _viewModel is null)
         {
             return;

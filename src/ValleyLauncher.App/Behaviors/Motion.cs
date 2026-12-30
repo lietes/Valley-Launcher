@@ -161,7 +161,7 @@ public static class Motion
                 var item = containers[i];
                 var delay = i * stepMs;
                 PrepareTransform(item, 0, fromY, 1);
-                AnimateTransform(item, 0, fromY, 1, delay, Math.Min(230, durationMs - 40), durationMs);
+                AnimateTransform(item, 0, fromY, 1, delay, Math.Min(230, durationMs - 40), durationMs, spring: true);
             }
         }, DispatcherPriority.Loaded);
     }
@@ -219,7 +219,7 @@ public static class Motion
     }
 
     /// <summary>正式起播单个区块的错峰入场动画；结束时 FillBehavior.Stop 自动释放时钟并落回整像素。</summary>
-    internal static void AnimateTransform(FrameworkElement element, double fromX, double fromY, double fromScale, int delayMs, int opacityMs, int moveMs)
+    internal static void AnimateTransform(FrameworkElement element, double fromX, double fromY, double fromScale, int delayMs, int opacityMs, int moveMs, bool spring = false)
     {
         StopSectionAnimations(element);
         if (!Enabled)
@@ -255,22 +255,23 @@ public static class Motion
             });
         }
 
+        IEasingFunction travel = spring ? new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.58 } : ease;
         if (Math.Abs(fromScale - 1) > 0.001)
         {
             var (scale, shift) = EnsureScaleTranslate(element);
-            AnimateAxis(scale, ScaleTransform.ScaleXProperty, fromScale, 1, delay, moveMs, ease, element, gen);
-            AnimateAxis(scale, ScaleTransform.ScaleYProperty, fromScale, 1, delay, moveMs, ease, element, gen);
-            if (Math.Abs(fromX) > 0.01) AnimateAxis(shift, TranslateTransform.XProperty, fromX, 0, delay, moveMs, ease, element, gen);
+            AnimateAxis(scale, ScaleTransform.ScaleXProperty, fromScale, 1, delay, moveMs, travel, element, gen);
+            AnimateAxis(scale, ScaleTransform.ScaleYProperty, fromScale, 1, delay, moveMs, travel, element, gen);
+            if (Math.Abs(fromX) > 0.01) AnimateAxis(shift, TranslateTransform.XProperty, fromX, 0, delay, moveMs, travel, element, gen);
             else shift.X = 0;
-            if (Math.Abs(fromY) > 0.01) AnimateAxis(shift, TranslateTransform.YProperty, fromY, 0, delay, moveMs, ease, element, gen);
+            if (Math.Abs(fromY) > 0.01) AnimateAxis(shift, TranslateTransform.YProperty, fromY, 0, delay, moveMs, travel, element, gen);
             else shift.Y = 0;
         }
         else
         {
             var shift = EnsureTranslate(element);
-            if (Math.Abs(fromX) > 0.01) AnimateAxis(shift, TranslateTransform.XProperty, fromX, 0, delay, moveMs, ease, element, gen);
+            if (Math.Abs(fromX) > 0.01) AnimateAxis(shift, TranslateTransform.XProperty, fromX, 0, delay, moveMs, travel, element, gen);
             else shift.X = 0;
-            if (Math.Abs(fromY) > 0.01) AnimateAxis(shift, TranslateTransform.YProperty, fromY, 0, delay, moveMs, ease, element, gen);
+            if (Math.Abs(fromY) > 0.01) AnimateAxis(shift, TranslateTransform.YProperty, fromY, 0, delay, moveMs, travel, element, gen);
             else shift.Y = 0;
         }
     }
@@ -433,6 +434,28 @@ public static class Motion
         "ExpandOpen", typeof(bool), typeof(Motion), new PropertyMetadata(false, ExpandOpenChanged));
     public static void SetExpandOpen(DependencyObject d, bool value) => d.SetValue(ExpandOpenProperty, value);
     public static bool GetExpandOpen(DependencyObject d) => (bool)d.GetValue(ExpandOpenProperty);
+
+    /// <summary>同步设置折叠区显隐并清除残留动画（用于初次挂载或切换 DataContext 时免闪动对齐）。</summary>
+    internal static void SnapExpandOpen(FrameworkElement host, bool open)
+    {
+        var gen = (int)host.GetValue(ExpandGenProperty) + 1;
+        host.SetValue(ExpandGenProperty, gen);
+        host.SetValue(ExpandOpenProperty, open);
+        gen = (int)host.GetValue(ExpandGenProperty) + 1;
+        host.SetValue(ExpandGenProperty, gen);
+
+        host.BeginAnimation(FrameworkElement.HeightProperty, null);
+        host.BeginAnimation(UIElement.OpacityProperty, null);
+        if (host.RenderTransform is TranslateTransform prev && !prev.IsFrozen)
+        {
+            prev.BeginAnimation(TranslateTransform.YProperty, null);
+            prev.Y = 0;
+        }
+
+        host.Height = double.NaN;
+        host.Opacity = 1;
+        host.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private static readonly DependencyProperty ExpandGenProperty = DependencyProperty.RegisterAttached(
         "ExpandGen", typeof(int), typeof(Motion), new PropertyMetadata(0));
@@ -861,6 +884,315 @@ public static class Motion
     {
         if (sender is FrameworkElement element && element.IsVisible && element.IsLoaded)
             RevealElement(element);
+    }
+
+    /// <summary>双向优雅进出（替代直接绑 Visibility 的硬切）：首次绑定静默对齐，后续变更播入场/退场动效，绝不锁时钟。</summary>
+    public static readonly DependencyProperty PresentProperty = DependencyProperty.RegisterAttached(
+        "Present", typeof(bool?), typeof(Motion), new PropertyMetadata(null, PresentChanged));
+    public static void SetPresent(DependencyObject d, bool? value) => d.SetValue(PresentProperty, value);
+    public static bool? GetPresent(DependencyObject d) => (bool?)d.GetValue(PresentProperty);
+
+    public static readonly DependencyProperty PresentShiftXProperty = DependencyProperty.RegisterAttached(
+        "PresentShiftX", typeof(double), typeof(Motion), new PropertyMetadata(0d));
+    public static void SetPresentShiftX(DependencyObject d, double value) => d.SetValue(PresentShiftXProperty, value);
+    public static double GetPresentShiftX(DependencyObject d) => (double)d.GetValue(PresentShiftXProperty);
+
+    public static readonly DependencyProperty PresentShiftYProperty = DependencyProperty.RegisterAttached(
+        "PresentShiftY", typeof(double), typeof(Motion), new PropertyMetadata(-5d));
+    public static void SetPresentShiftY(DependencyObject d, double value) => d.SetValue(PresentShiftYProperty, value);
+    public static double GetPresentShiftY(DependencyObject d) => (double)d.GetValue(PresentShiftYProperty);
+
+    public static readonly DependencyProperty PresentScaleProperty = DependencyProperty.RegisterAttached(
+        "PresentScale", typeof(double), typeof(Motion), new PropertyMetadata(1d));
+    public static void SetPresentScale(DependencyObject d, double value) => d.SetValue(PresentScaleProperty, value);
+    public static double GetPresentScale(DependencyObject d) => (double)d.GetValue(PresentScaleProperty);
+
+    private static readonly DependencyProperty PresentGenProperty = DependencyProperty.RegisterAttached(
+        "PresentGen", typeof(int), typeof(Motion), new PropertyMetadata(0));
+
+    private static void PresentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element) return;
+
+        var gen = (int)element.GetValue(PresentGenProperty) + 1;
+        element.SetValue(PresentGenProperty, gen);
+
+        if (e.OldValue is null)
+        {
+            element.Unloaded -= OnPresentUnloaded;
+            element.Unloaded += OnPresentUnloaded;
+        }
+
+        var shown = e.NewValue is true;
+        var initialBind = e.OldValue is null;
+
+        if (initialBind || !CanAnimateLive(element))
+        {
+            SnapPresent(element, shown);
+            return;
+        }
+
+        var shiftX = GetPresentShiftX(element);
+        var shiftY = GetPresentShiftY(element);
+        var scaleFrom = GetPresentScale(element);
+        var useScale = Math.Abs(scaleFrom - 1d) > 0.001;
+
+        if (shown)
+        {
+            var wasVisible = element.Visibility == Visibility.Visible;
+            var startOp = wasVisible ? element.Opacity : 0d;
+            StopSectionAnimations(element);
+            element.Visibility = Visibility.Visible;
+            element.IsHitTestVisible = true;
+            // 用 ClearValue 还原默认不透明度，避免本地值 1 盖住 Button 等控件的 IsEnabled=False 模板触发器（Opacity=0.45）。
+            element.ClearValue(UIElement.OpacityProperty);
+            var targetOp = element.Opacity;
+
+            var ease = EaseOut();
+            element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(startOp, targetOp, TimeSpan.FromMilliseconds(175))
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = ease
+            });
+
+            if (useScale)
+            {
+                var (scale, shift) = EnsureScaleTranslate(element);
+                var fromScale = wasVisible ? scale.ScaleX : scaleFrom;
+                var fromX = wasVisible ? shift.X : shiftX;
+                var fromY = wasVisible ? shift.Y : shiftY;
+                scale.ScaleX = 1;
+                scale.ScaleY = 1;
+                shift.X = 0;
+                shift.Y = 0;
+                var moveMs = TimeSpan.FromMilliseconds(215);
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(fromScale, 1, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(fromScale, 1, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(fromX) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromX, 0, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(fromY) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, 0, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+            }
+            else if (Math.Abs(shiftX) > 0.01 || Math.Abs(shiftY) > 0.01)
+            {
+                var shift = EnsureTranslate(element);
+                var fromX = wasVisible ? shift.X : shiftX;
+                var fromY = wasVisible ? shift.Y : shiftY;
+                shift.X = 0;
+                shift.Y = 0;
+                var moveMs = TimeSpan.FromMilliseconds(215);
+                if (Math.Abs(fromX) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromX, 0, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(fromY) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, 0, moveMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+            }
+        }
+        else
+        {
+            if (element.Visibility != Visibility.Visible)
+            {
+                SnapPresent(element, false);
+                return;
+            }
+
+            var startOp = element.Opacity;
+            StopSectionAnimations(element);
+            element.IsHitTestVisible = false;
+            element.Opacity = 0;
+
+            var ease = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+            var exitMs = TimeSpan.FromMilliseconds(140);
+            var fadeOut = new DoubleAnimation(startOp, 0, exitMs)
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = ease
+            };
+            fadeOut.Completed += (_, _) =>
+            {
+                if ((int)element.GetValue(PresentGenProperty) == gen)
+                {
+                    SnapPresent(element, false);
+                }
+            };
+            element.BeginAnimation(UIElement.OpacityProperty, fadeOut);
+
+            if (useScale)
+            {
+                var (scale, shift) = EnsureScaleTranslate(element);
+                var toX = shiftX * 0.65;
+                var toY = shiftY * 0.65;
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(scale.ScaleX, scaleFrom, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(scale.ScaleY, scaleFrom, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(toX) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(shift.X, toX, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(toY) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(shift.Y, toY, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+            }
+            else if (Math.Abs(shiftX) > 0.01 || Math.Abs(shiftY) > 0.01)
+            {
+                var shift = EnsureTranslate(element);
+                var toX = shiftX * 0.65;
+                var toY = shiftY * 0.65;
+                if (Math.Abs(toX) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(shift.X, toX, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+                if (Math.Abs(toY) > 0.01)
+                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(shift.Y, toY, exitMs) { FillBehavior = FillBehavior.Stop, EasingFunction = ease });
+            }
+        }
+    }
+
+    private static void OnPresentUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element)
+        {
+            var gen = (int)element.GetValue(PresentGenProperty) + 1;
+            element.SetValue(PresentGenProperty, gen);
+            SnapPresent(element, GetPresent(element) is true);
+        }
+    }
+
+    private static void SnapPresent(FrameworkElement element, bool shown)
+    {
+        StopSectionAnimations(element);
+        element.ClearValue(UIElement.OpacityProperty);
+        ResetTransforms(element);
+        element.IsHitTestVisible = true;
+        element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>行内提示文字变更时轻柔淡入微滑（如 SMAPI 检查更新结果、复制提示）。</summary>
+    public static readonly DependencyProperty FadeOnChangeProperty = DependencyProperty.RegisterAttached(
+        "FadeOnChange", typeof(object), typeof(Motion), new PropertyMetadata(null, FadeOnChangeChanged));
+    public static void SetFadeOnChange(DependencyObject d, object? value) => d.SetValue(FadeOnChangeProperty, value);
+    public static object? GetFadeOnChange(DependencyObject d) => d.GetValue(FadeOnChangeProperty);
+
+    private static void FadeOnChangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element || e.OldValue is null || Equals(e.OldValue, e.NewValue)) return;
+        if (e.NewValue is not string text || string.IsNullOrWhiteSpace(text)) return;
+        if (!element.IsVisible || !CanAnimateLive(element)) return;
+
+        StopSectionAnimations(element);
+        element.Opacity = 1;
+        var shift = EnsureTranslate(element);
+        shift.X = 0;
+        var ease = EaseOut();
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(165))
+        {
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = ease
+        });
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(195))
+        {
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = ease
+        });
+    }
+
+    /// <summary>统一页内遮罩弹窗的对称打开动画（与 ModDetailView 说明阅读器一致）。</summary>
+    internal static void OpenModal(FrameworkElement root, UIElement backdrop, FrameworkElement dialog, Action? onBeforeOpen = null)
+    {
+        var gen = NextGen(root);
+        root.Visibility = Visibility.Visible;
+        root.IsHitTestVisible = true;
+        onBeforeOpen?.Invoke();
+
+        AfterLayout(
+            dialog,
+            prepare: () =>
+            {
+                if (!IsGenCurrent(root, gen)) return;
+                backdrop.BeginAnimation(UIElement.OpacityProperty, null);
+                backdrop.Opacity = 0;
+                PrepareTransform(dialog, fromX: 0, fromY: 14, fromScale: 0.96);
+            },
+            start: () =>
+            {
+                if (!IsGenCurrent(root, gen)) return;
+                backdrop.Opacity = 1;
+                var backdropAnim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(170))
+                {
+                    FillBehavior = FillBehavior.Stop,
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                };
+                Timeline.SetDesiredFrameRate(backdropAnim, TargetFrameRate);
+                backdrop.BeginAnimation(UIElement.OpacityProperty, backdropAnim);
+                AnimateTransform(dialog, fromX: 0, fromY: 14, fromScale: 0.96, delayMs: 0, opacityMs: 185, moveMs: 245);
+            },
+            snap: () =>
+            {
+                if (!IsGenCurrent(root, gen)) return;
+                backdrop.BeginAnimation(UIElement.OpacityProperty, null);
+                backdrop.Opacity = 1;
+                SnapTransform(dialog);
+            });
+    }
+
+    /// <summary>统一页内遮罩弹窗的对称关闭动画：遮罩淡出 + 卡片下沉微缩后隐藏并释放资源。</summary>
+    internal static void CloseModal(FrameworkElement root, UIElement backdrop, FrameworkElement dialog, Action? onClosed = null)
+    {
+        var gen = NextGen(root);
+        if (root.Visibility != Visibility.Visible)
+        {
+            onClosed?.Invoke();
+            return;
+        }
+
+        if (!CanAnimateLive(root))
+        {
+            SnapModalClosed(root, backdrop, dialog);
+            onClosed?.Invoke();
+            return;
+        }
+
+        root.IsHitTestVisible = false;
+        var duration = TimeSpan.FromMilliseconds(180);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var backdropAnim = new DoubleAnimation(backdrop.Opacity, 0, TimeSpan.FromMilliseconds(160))
+        {
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = ease
+        };
+        Timeline.SetDesiredFrameRate(backdropAnim, TargetFrameRate);
+        backdrop.Opacity = 0;
+        backdrop.BeginAnimation(UIElement.OpacityProperty, backdropAnim);
+
+        var (scale, translate) = EnsureScaleTranslate(dialog);
+        var startOp = dialog.Opacity;
+        var startScale = scale.ScaleX;
+        var startY = translate.Y;
+        StopSectionAnimations(dialog);
+
+        var opacityAnim = new DoubleAnimation(startOp, 0, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        var moveAnim = new DoubleAnimation(startY, 14, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        var scaleAnim = new DoubleAnimation(startScale, 0.96, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        Timeline.SetDesiredFrameRate(opacityAnim, TargetFrameRate);
+        Timeline.SetDesiredFrameRate(moveAnim, TargetFrameRate);
+        Timeline.SetDesiredFrameRate(scaleAnim, TargetFrameRate);
+
+        opacityAnim.Completed += (_, _) =>
+        {
+            if (!IsGenCurrent(root, gen)) return;
+            SnapModalClosed(root, backdrop, dialog);
+            onClosed?.Invoke();
+        };
+
+        dialog.Opacity = 0;
+        dialog.BeginAnimation(UIElement.OpacityProperty, opacityAnim);
+        translate.BeginAnimation(TranslateTransform.YProperty, moveAnim);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+    }
+
+    internal static void SnapModalClosed(FrameworkElement root, UIElement backdrop, FrameworkElement dialog)
+    {
+        NextGen(root);
+        backdrop.BeginAnimation(UIElement.OpacityProperty, null);
+        backdrop.Opacity = 1;
+        SnapTransform(dialog);
+        root.IsHitTestVisible = true;
+        root.Visibility = Visibility.Collapsed;
     }
 
     public static readonly DependencyProperty SpinProperty = DependencyProperty.RegisterAttached(

@@ -53,6 +53,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         ModsPage = new ModsPageViewModel(settings, scanner, enabler, installer, deleter)
         {
+            SaveViewPreference = Persist,
             TasksPage = TasksPage,
             IsRunning = () => launcher.IsRunning(SettingsPage.Game),
             SmapiVersion = () => SettingsPage.Game.SmapiVersion,
@@ -67,14 +68,24 @@ public sealed partial class ShellViewModel : ObservableObject
             RemoveMissingMod = id => RemoveMissingModFromActiveProfile(id),
             RemoveAllMissingMods = () => RemoveAllMissingModsFromActiveProfile(),
             OpenModsFolder = OpenModsFolder,
-            FindModSource = id => nexus.Sources.Find(id),
+            LoadModSources = nexus.Sources.Load,
             OpenModInDiscover = OpenModInDiscover,
-            OpenFolderPath = OpenExternal
+            OpenFolderPath = OpenExternal,
+            FetchLatestModVersion = async (modId, ct) => (await nexus.Catalog.GetModAsync(modId, ct)).Version,
+            FetchLatestModVersionsBatch = nexus.Catalog.GetLatestVersionsAsync
         };
 
         SettingsPage.PersistenceError = () => _persistError ?? store.LastError;
         SettingsPage.SettingsReadError = store.ReadError;
+        SettingsPage.IsGameRunning = () => launcher.IsRunning(SettingsPage.Game);
         SettingsPage.GameChanged += OnGameChanged;
+        SettingsPage.FolderPreferenceChanged += ModsPage.RefreshFolderPreferences;
+        SettingsPage.SmapiUpdated += () =>
+        {
+            ModsPage.Scan();
+            HomePage?.Refresh(ProfileLabel, CurrentModScan()?.Count ?? 0);
+        };
+        SettingsPage.AutoInstallChanged += TasksPage.SyncDownloadTarget;
         ModsPage.InstallationCompleted += () => _ = TasksPage.RefreshAsync();
 
         _discoverPage = new DiscoverPageViewModel(
@@ -88,12 +99,16 @@ public sealed partial class ShellViewModel : ObservableObject
             OpenExternal,
             CurrentModScan,
             TasksPage.InstallQueuedDownloadAsync,
-            () => settings.NxmAutoInstall)
+            () => settings.NxmAutoInstall,
+            () => settings.ExperimentalParseRequirementNotes,
+            ModsPage.SourceIndex)
         {
             OnDownloadEnqueued = HandleDiscoverDownloadEnqueued
         };
         DownloadTray = new DownloadTrayViewModel(TasksPage, nexus.Downloads, () => CurrentPage = TasksPage);
         ModsPage.ScanCompleted += _discoverPage.RefreshLocalInstallation;
+        SettingsPage.ExperimentalFeatureChanged += _discoverPage.RefreshLocalInstallation;
+        ManagementPage = new ManagementPageViewModel(ModsPage);
         HomePage = new HomePageViewModel(
             settings,
             launcher,
@@ -102,10 +117,11 @@ public sealed partial class ShellViewModel : ObservableObject
             () =>
             {
                 ModsPage.CloseMissingMods();
+                ModsPage.Query = string.Empty;
                 ModsPage.FilterIndex = 3;
-                CurrentPage = ModsPage;
+                ShowMods();
             },
-            goMods: () => CurrentPage = ModsPage,
+            goMods: ShowMods,
             goSettings: () => CurrentPage = SettingsPage,
             goDiscover: () => CurrentPage = _discoverPage);
 
@@ -115,7 +131,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             HomePage,
             _discoverPage,
-            ModsPage,
+            ManagementPage,
             TasksPage,
         };
 
@@ -153,6 +169,14 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     public ModsPageViewModel ModsPage { get; }
+    public ManagementPageViewModel ManagementPage { get; }
+    public bool IsOnModsPage => CurrentPage == ManagementPage && ManagementPage.ShowingMods;
+
+    public void ShowMods()
+    {
+        ManagementPage.SelectedIndex = ManagementPageViewModel.ModsIndex;
+        CurrentPage = ManagementPage;
+    }
 
     public HomePageViewModel HomePage { get; }
 
@@ -239,7 +263,7 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>把一条 nxm:// 链接交给发现页；若当前在找回未找到模组且命中对应 ModId，则留在原地直接入队。</summary>
     public void HandleNxmLink(NxmLink link)
     {
-        if (CurrentPage == ModsPage && ModsPage.IsMissingModsVisible &&
+        if (IsOnModsPage && ModsPage.IsMissingModsVisible &&
             ModsPage.MissingProfileMods.Any(m => m.NexusModId == link.ModId))
         {
             _ = HandleMissingModNxmLinkAsync(link);
@@ -368,6 +392,29 @@ public sealed partial class ShellViewModel : ObservableObject
             StringComparison.OrdinalIgnoreCase)
                 ? scan
                 : null;
+    }
+
+    private bool _showingNotice;
+
+    internal bool AcceptFirstInstall(Func<bool> ask)
+    {
+        if (_settings.InstallNoticeAccepted) return true;
+        if (_showingNotice) return false;
+        _showingNotice = true;
+        try
+        {
+            if (!ask()) return false;
+            _settings.InstallNoticeAccepted = true;
+            Persist();
+            return true;
+        }
+        finally { _showingNotice = false; }
+    }
+
+    internal void FinishWelcome()
+    {
+        _settings.WelcomeCompleted = true;
+        Persist();
     }
 
     private string? _persistError;

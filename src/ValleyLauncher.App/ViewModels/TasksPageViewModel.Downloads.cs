@@ -37,8 +37,10 @@ public sealed partial class TasksPageViewModel
     {
         _profileId = id;
         if (_queue is not null)
-            _queue.Target = new DownloadTarget(_installContext, _settings.ModsPath, id);
+            _queue.Target = new DownloadTarget(_installContext, _settings.ModsPath, id, _settings.NxmAutoInstall);
     }
+
+    internal void SyncDownloadTarget() => SetTargetProfile(_profileId);
 
     internal void InvalidateInstallContext()
     {
@@ -48,7 +50,7 @@ public sealed partial class TasksPageViewModel
 
     internal string? AutoInstallBlockReason(DownloadJob job)
     {
-        if (!_settings.NxmAutoInstall) return "已关闭自动安装，请手动安装。";
+        if (!_settings.NxmAutoInstall || !job.AllowAutoInstall) return "已关闭自动安装，请手动安装。";
         return DownloadTargetWarning(job) ?? (job.RequiresFileConfirmation ? "下载的文件和原记录不一致，请核对变体后手动安装。" : null);
     }
 
@@ -227,7 +229,7 @@ public sealed partial class TasksPageViewModel
 
     public bool IsQueueEmpty => !_isQueueLoading && Downloads.Count == 0;
 
-    public string QueueEmptyText => "暂无待处理的下载任务。";
+    public string QueueEmptyText => "暂无任务";
 
     public string QueueSummaryText
     {
@@ -313,7 +315,7 @@ public sealed partial class TasksPageViewModel
         private set => Set(ref _queueMessageIsError, value);
     }
 
-    public RelayCommand OpenDownloadFolderCommand => _openDownloadFolder ??= new RelayCommand(OpenDownloadFolder);
+    public RelayCommand OpenDownloadFolderCommand => _openDownloadFolder ??= new RelayCommand(OpenDownloadFolder, () => !_previewOnly);
 
     public RelayCommand RefreshQueueCommand => _refreshQueue ??= new RelayCommand(
         () => OnQueueChanged(refreshUnchangedRows: true));
@@ -348,19 +350,19 @@ public sealed partial class TasksPageViewModel
 
     public RelayCommand<DownloadRowViewModel> InstallDownloadCommand => _install ??= new RelayCommand<DownloadRowViewModel>(
         row => _ = InstallQueuedDownloadAsync(row?.Id ?? Guid.Empty),
-        row => row is not null && row.CanInstall);
+        row => !_previewOnly && row is not null && row.CanInstall);
 
     public RelayCommand<DownloadRowViewModel> OpenDownloadedFileCommand => _openFile ??= new RelayCommand<DownloadRowViewModel>(
         row => OpenPath(row?.Job.FilePath),
-        row => row is not null && row.HasFile);
+        row => !_previewOnly && row is not null && row.HasFile);
 
     public RelayCommand<DownloadRowViewModel> OpenDownloadLocationCommand => _openLocation ??= new RelayCommand<DownloadRowViewModel>(
         row => OpenLocation(row?.Job.FilePath),
-        row => row is not null && row.HasFile);
+        row => !_previewOnly && row is not null && row.HasFile);
 
     public RelayCommand<DownloadRowViewModel> OpenDownloadWebsiteCommand => _openWebsite ??= new RelayCommand<DownloadRowViewModel>(
         row => OpenPath(row?.Job.WebUrl),
-        row => row is not null && !string.IsNullOrWhiteSpace(row.Job.WebUrl));
+        row => !_previewOnly && row is not null && !string.IsNullOrWhiteSpace(row.Job.WebUrl));
 
     private RelayCommand? _openDownloadFolder;
     private RelayCommand? _refreshQueue;
@@ -383,14 +385,15 @@ public sealed partial class TasksPageViewModel
         }
 
         var job = row.Job;
-        if (job.State != DownloadState.Downloaded || !_autoInstallStarted.Add(job.Id))
+        if (job.State != DownloadState.Downloaded || !job.AllowAutoInstall || !_autoInstallStarted.Add(job.Id))
         {
             return;
         }
 
         if (string.IsNullOrWhiteSpace(job.FilePath) || !File.Exists(job.FilePath))
         {
-            QueueMessage = "下载完成，但文件不在了，无法自动安装。可以重试下载。";
+            _queue.MarkFileMissing(job.Id, "下载文件已丢失，请重新下载");
+            QueueMessage = "下载文件已丢失，请重新下载";
             QueueMessageIsError = true;
             return;
         }
@@ -466,9 +469,10 @@ public sealed partial class TasksPageViewModel
             return ShowInstallError("下载任务当前不可安装，请查看任务记录。");
         }
 
-        if (!File.Exists(job.FilePath))
+        if (string.IsNullOrWhiteSpace(job.FilePath) || !File.Exists(job.FilePath))
         {
-            return ShowInstallError("下载文件已移走或删除，请重新下载。");
+            _queue.MarkFileMissing(job.Id, "下载文件已移走或删除，请重试下载。");
+            return ShowInstallError("下载文件已移走或删除，请点击「重试」重新下载。");
         }
 
         if (!string.Equals(Path.GetExtension(job.FilePath), ".zip", StringComparison.OrdinalIgnoreCase))

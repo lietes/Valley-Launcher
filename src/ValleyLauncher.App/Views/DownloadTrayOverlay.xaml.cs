@@ -21,6 +21,8 @@ public partial class DownloadTrayOverlay : UserControl
     private Window? _hostWindow;
     private bool _subscribed;
     private bool _hoveringEdge;
+    private int _popoverAnimVersion;
+    private int _pillAnimVersion;
 
     public DownloadTrayOverlay()
     {
@@ -38,6 +40,7 @@ public partial class DownloadTrayOverlay : UserControl
         if (IsLoaded)
         {
             AttachViewModel();
+            SyncInitialStates();
             UpdateEdgePeek(animate: false);
         }
     }
@@ -47,16 +50,36 @@ public partial class DownloadTrayOverlay : UserControl
         AttachViewModel();
         AttachWindowKeys();
         UpdatePopoverWidth();
+        SyncInitialStates();
         UpdateEdgePeek(animate: false);
+    }
+
+    private void SyncInitialStates()
+    {
+        ++_popoverAnimVersion;
+        ++_pillAnimVersion;
+        Motion.SnapTransform(PopoverCard);
+        PopoverCard.IsHitTestVisible = true;
+        PopoverCard.Visibility = _viewModel?.IsPopoverOpen == true ? Visibility.Visible : Visibility.Collapsed;
+
+        Motion.SnapTransform(ExpandedPill);
+        ExpandedPill.IsHitTestVisible = true;
+        ExpandedPill.Visibility = _viewModel?.IsExpanded == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _hoveringEdge = false;
+        ++_popoverAnimVersion;
+        ++_pillAnimVersion;
         DetachViewModel();
         DetachWindowKeys();
         Motion.SnapTransform(PopoverCard);
+        PopoverCard.IsHitTestVisible = true;
+        PopoverCard.Visibility = Visibility.Collapsed;
         Motion.SnapTransform(ExpandedPill);
+        ExpandedPill.IsHitTestVisible = true;
+        ExpandedPill.Visibility = Visibility.Collapsed;
         CollapsedSlide.BeginAnimation(TranslateTransform.XProperty, null);
         CollapsedSlideHost.BeginAnimation(OpacityProperty, null);
     }
@@ -166,6 +189,21 @@ public partial class DownloadTrayOverlay : UserControl
 
         switch (e.PropertyName)
         {
+            case nameof(DownloadTrayViewModel.ToneKind):
+                DoubleAnimationUsingKeyFrames? pulse = null;
+                if (Motion.Enabled && IsVisible && _viewModel.ToneKind == "done")
+                {
+                    pulse = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                    pulse.KeyFrames.Add(new LinearDoubleKeyFrame(0.68, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                    pulse.KeyFrames.Add(new EasingDoubleKeyFrame(1.14, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(155)),
+                        new CubicEase { EasingMode = EasingMode.EaseOut }));
+                    pulse.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(335)),
+                        new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+                }
+                StatusScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
+                StatusScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+                break;
+
             case nameof(DownloadTrayViewModel.IsPopoverOpen):
                 UpdateEdgePeek(animate: true);
                 if (_viewModel.IsPopoverOpen)
@@ -175,7 +213,7 @@ public partial class DownloadTrayOverlay : UserControl
                 }
                 else
                 {
-                    Motion.SnapTransform(PopoverCard);
+                    AnimatePopoverClose();
                 }
                 break;
 
@@ -190,16 +228,19 @@ public partial class DownloadTrayOverlay : UserControl
                 }
                 else
                 {
-                    Motion.SnapTransform(ExpandedPill);
-                    UpdateEdgePeek(animate: false);
+                    AnimatePillCollapse();
                 }
                 break;
 
             case nameof(DownloadTrayViewModel.IsVisible):
                 if (!_viewModel.IsVisible)
                 {
+                    ++_popoverAnimVersion;
+                    ++_pillAnimVersion;
                     Motion.SnapTransform(PopoverCard);
+                    PopoverCard.Visibility = Visibility.Collapsed;
                     Motion.SnapTransform(ExpandedPill);
+                    ExpandedPill.Visibility = Visibility.Collapsed;
                 }
                 else if (_viewModel.IsExpanded)
                 {
@@ -215,34 +256,154 @@ public partial class DownloadTrayOverlay : UserControl
 
     private void AnimatePopoverOpen()
     {
+        var version = ++_popoverAnimVersion;
+        PopoverCard.Visibility = Visibility.Visible;
+        PopoverCard.IsHitTestVisible = true;
         Motion.AfterLayout(
             PopoverCard,
-            prepare: () => Motion.PrepareTransform(PopoverCard, fromX: 0, fromY: 10, fromScale: 0.96),
-            start: () => Motion.AnimateTransform(
-                PopoverCard,
-                fromX: 0,
-                fromY: 10,
-                fromScale: 0.96,
-                delayMs: 0,
-                opacityMs: 170,
-                moveMs: 220),
-            snap: () => Motion.SnapTransform(PopoverCard));
+            prepare: () =>
+            {
+                if (_popoverAnimVersion != version) return;
+                Motion.PrepareTransform(PopoverCard, fromX: 0, fromY: 10, fromScale: 0.96);
+            },
+            start: () =>
+            {
+                if (_popoverAnimVersion != version) return;
+                Motion.AnimateTransform(
+                    PopoverCard,
+                    fromX: 0,
+                    fromY: 10,
+                    fromScale: 0.96,
+                    delayMs: 0,
+                    opacityMs: 170,
+                    moveMs: 220);
+            },
+            snap: () =>
+            {
+                if (_popoverAnimVersion != version) return;
+                Motion.SnapTransform(PopoverCard);
+            });
+    }
+
+    private void AnimatePopoverClose()
+    {
+        var version = ++_popoverAnimVersion;
+        if (PopoverCard.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        if (!Motion.Enabled || !IsVisible || PresentationSource.FromVisual(this) is null)
+        {
+            Motion.SnapTransform(PopoverCard);
+            PopoverCard.IsHitTestVisible = true;
+            PopoverCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        PopoverCard.IsHitTestVisible = false;
+        var duration = TimeSpan.FromMilliseconds(155);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var scale = new ScaleTransform(1, 1);
+        var shift = new TranslateTransform(0, 0);
+        PopoverCard.RenderTransform = new TransformGroup { Children = { scale, shift } };
+
+        var opacityAnim = new DoubleAnimation(PopoverCard.Opacity, 0, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        var moveAnim = new DoubleAnimation(0, 8, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        var scaleAnim = new DoubleAnimation(1, 0.96, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        Timeline.SetDesiredFrameRate(opacityAnim, Motion.TargetFrameRate);
+        Timeline.SetDesiredFrameRate(moveAnim, Motion.TargetFrameRate);
+        Timeline.SetDesiredFrameRate(scaleAnim, Motion.TargetFrameRate);
+
+        opacityAnim.Completed += (_, _) =>
+        {
+            if (_popoverAnimVersion != version) return;
+            Motion.SnapTransform(PopoverCard);
+            PopoverCard.IsHitTestVisible = true;
+            PopoverCard.Visibility = Visibility.Collapsed;
+        };
+
+        PopoverCard.Opacity = 0;
+        PopoverCard.BeginAnimation(OpacityProperty, opacityAnim);
+        shift.BeginAnimation(TranslateTransform.YProperty, moveAnim);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
     }
 
     private void AnimatePillExpand()
     {
+        var version = ++_pillAnimVersion;
+        ExpandedPill.Visibility = Visibility.Visible;
+        ExpandedPill.IsHitTestVisible = true;
         Motion.AfterLayout(
             ExpandedPill,
-            prepare: () => Motion.PrepareTransform(ExpandedPill, fromX: 16, fromY: 0, fromScale: 1),
-            start: () => Motion.AnimateTransform(
-                ExpandedPill,
-                fromX: 16,
-                fromY: 0,
-                fromScale: 1,
-                delayMs: 0,
-                opacityMs: 170,
-                moveMs: 240),
-            snap: () => Motion.SnapTransform(ExpandedPill));
+            prepare: () =>
+            {
+                if (_pillAnimVersion != version) return;
+                Motion.PrepareTransform(ExpandedPill, fromX: 16, fromY: 0, fromScale: 1);
+            },
+            start: () =>
+            {
+                if (_pillAnimVersion != version) return;
+                Motion.AnimateTransform(
+                    ExpandedPill,
+                    fromX: 16,
+                    fromY: 0,
+                    fromScale: 1,
+                    delayMs: 0,
+                    opacityMs: 170,
+                    moveMs: 240);
+            },
+            snap: () =>
+            {
+                if (_pillAnimVersion != version) return;
+                Motion.SnapTransform(ExpandedPill);
+            });
+    }
+
+    private void AnimatePillCollapse()
+    {
+        var version = ++_pillAnimVersion;
+        if (ExpandedPill.Visibility != Visibility.Visible)
+        {
+            UpdateEdgePeek(animate: false);
+            return;
+        }
+
+        if (!Motion.Enabled || !IsVisible || PresentationSource.FromVisual(this) is null)
+        {
+            Motion.SnapTransform(ExpandedPill);
+            ExpandedPill.IsHitTestVisible = true;
+            ExpandedPill.Visibility = Visibility.Collapsed;
+            UpdateEdgePeek(animate: false);
+            return;
+        }
+
+        ExpandedPill.IsHitTestVisible = false;
+        var duration = TimeSpan.FromMilliseconds(165);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        var shift = new TranslateTransform(0, 0);
+        ExpandedPill.RenderTransform = shift;
+
+        var opacityAnim = new DoubleAnimation(ExpandedPill.Opacity, 0, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        var moveAnim = new DoubleAnimation(0, 16, duration) { FillBehavior = FillBehavior.Stop, EasingFunction = ease };
+        Timeline.SetDesiredFrameRate(opacityAnim, Motion.TargetFrameRate);
+        Timeline.SetDesiredFrameRate(moveAnim, Motion.TargetFrameRate);
+
+        opacityAnim.Completed += (_, _) =>
+        {
+            if (_pillAnimVersion != version) return;
+            Motion.SnapTransform(ExpandedPill);
+            ExpandedPill.IsHitTestVisible = true;
+            ExpandedPill.Visibility = Visibility.Collapsed;
+            UpdateEdgePeek(animate: true);
+        };
+
+        ExpandedPill.Opacity = 0;
+        ExpandedPill.BeginAnimation(OpacityProperty, opacityAnim);
+        shift.BeginAnimation(TranslateTransform.XProperty, moveAnim);
     }
 
     private void OnOverlaySizeChanged(object sender, SizeChangedEventArgs e) => UpdatePopoverWidth();

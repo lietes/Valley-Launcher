@@ -44,6 +44,19 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         }
         """;
 
+    private const string BatchVersionsQuery = """
+        query BatchVersions($uids: [ID!]!, $count: Int) {
+          modsByUid(uids: $uids, count: $count) {
+            nodes {
+              modId
+              version
+            }
+          }
+        }
+        """;
+
+    private const int BatchVersionChunkSize = 50;
+
     private static readonly JsonDocumentOptions DocumentOptions = new()
     {
         AllowTrailingCommas = true,
@@ -69,62 +82,13 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-
-        var variables = new Dictionary<string, object?>
-        {
-            ["facets"] = new Dictionary<string, object?>
-            {
-                ["gameDomainName"] = new[] { NexusConstants.GameDomain }
-            },
-            ["sort"] = new[] { BuildSort(query.Sort) },
-            ["offset"] = Math.Max(0, query.Offset),
-            ["count"] = Math.Clamp(query.Count, 1, 100)
-        };
-
-        if (query.IsModId)
-        {
-            // 尾号搜索也走列表：只筛出这一条结果，用户点卡片再进详情。
-            // Nexus 要求按 modId 过滤时必须同时带 gameId。
-            variables["filter"] = new Dictionary<string, object?>
-            {
-                ["gameId"] = new object[]
-                {
-                    new Dictionary<string, object?>
-                    {
-                        ["value"] = NexusConstants.GameId.ToString(CultureInfo.InvariantCulture),
-                        ["op"] = "EQUALS"
-                    }
-                },
-                ["modId"] = new object[]
-                {
-                    new Dictionary<string, object?>
-                    {
-                        ["value"] = query.ModId!.Value.ToString(CultureInfo.InvariantCulture),
-                        ["op"] = "EQUALS"
-                    }
-                }
-            };
-        }
-        else if (query.IsSearch)
-        {
-            variables["filter"] = new Dictionary<string, object?>
-            {
-                ["nameStemmed"] = new object[]
-                {
-                    new Dictionary<string, object?>
-                    {
-                        ["value"] = query.SearchText!.Trim(),
-                        ["op"] = "MATCHES"
-                    }
-                }
-            };
-        }
+        var variables = BuildBrowseVariables(query);
 
         using var document = await ExecuteAsync(BrowseQuery, variables, cancellationToken)
             .ConfigureAwait(false);
 
-        if (!document.RootElement.TryGetProperty("data", out var data)
-            || !data.TryGetProperty("mods", out var mods)
+        if (!document.RootElement.TryGetObjectProperty("data", out var data)
+            || !data.TryGetObjectProperty("mods", out var mods)
             || mods.ValueKind != JsonValueKind.Object)
         {
             throw new NexusException(NexusErrorKind.InvalidResponse, "Nexus 没有返回模组列表。");
@@ -132,11 +96,14 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
 
         var total = mods.GetInt("totalCount");
         var items = new List<NexusModSummary>();
-        if (mods.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array)
+        if (mods.TryGetObjectProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array)
         {
             foreach (var node in nodes.EnumerateArray())
             {
-                items.Add(ParseSummary(node));
+                if (node.ValueKind == JsonValueKind.Object)
+                {
+                    items.Add(ParseSummary(node));
+                }
             }
         }
 
@@ -161,16 +128,16 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         using var document = await ExecuteAsync(DetailQuery, variables, cancellationToken)
             .ConfigureAwait(false);
 
-        if (!document.RootElement.TryGetProperty("data", out var data)
-            || !data.TryGetProperty("mod", out var mod)
-            || mod.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (!document.RootElement.TryGetObjectProperty("data", out var data)
+            || !data.TryGetObjectProperty("mod", out var mod)
+            || mod.ValueKind != JsonValueKind.Object)
         {
             throw new NexusException(NexusErrorKind.NotFound, $"找不到编号为 {modId} 的模组。");
         }
 
         var summary = ParseSummary(mod);
         var tags = new List<string>();
-        if (mod.TryGetProperty("tags", out var tagArray) && tagArray.ValueKind == JsonValueKind.Array)
+        if (mod.TryGetObjectProperty("tags", out var tagArray) && tagArray.ValueKind == JsonValueKind.Array)
         {
             foreach (var tag in tagArray.EnumerateArray())
             {
@@ -207,6 +174,72 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
             files);
     }
 
+    public async Task<IReadOnlyDictionary<long, string>> GetLatestVersionsAsync(
+        IReadOnlyCollection<long> modIds,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new Dictionary<long, string>();
+        if (modIds is null || modIds.Count == 0)
+        {
+            return results;
+        }
+
+        var distinctIds = modIds.Where(id => id > 0).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return results;
+        }
+
+        for (var offset = 0; offset < distinctIds.Length; offset += BatchVersionChunkSize)
+        {
+            var chunkLength = Math.Min(BatchVersionChunkSize, distinctIds.Length - offset);
+            var uids = new string[chunkLength];
+            for (var i = 0; i < chunkLength; i++)
+            {
+                var uid = ((ulong)NexusConstants.GameId << 32) | (ulong)distinctIds[offset + i];
+                uids[i] = uid.ToString(CultureInfo.InvariantCulture);
+            }
+
+            var variables = new Dictionary<string, object?>
+            {
+                ["uids"] = uids,
+                ["count"] = chunkLength
+            };
+
+            using var document = await ExecuteAsync(BatchVersionsQuery, variables, cancellationToken)
+                .ConfigureAwait(false);
+            ParseBatchVersions(document.RootElement, results);
+        }
+
+        return results;
+    }
+
+    internal static void ParseBatchVersions(JsonElement root, IDictionary<long, string> target)
+    {
+        if (!root.TryGetObjectProperty("data", out var data)
+            || !data.TryGetObjectProperty("modsByUid", out var modsByUid)
+            || !modsByUid.TryGetObjectProperty("nodes", out var nodes)
+            || nodes.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var node in nodes.EnumerateArray())
+        {
+            if (node.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var modId = node.GetLong("modId");
+            var version = node.GetString("version").Trim();
+            if (modId > 0 && !string.IsNullOrWhiteSpace(version))
+            {
+                target[modId] = version;
+            }
+        }
+    }
+
     private static NexusModSummary ParseSummary(JsonElement node)
     {
         return new NexusModSummary(
@@ -227,20 +260,25 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
 
     private static NexusRequirements ParseRequirements(JsonElement mod)
     {
-        if (!mod.TryGetProperty("modRequirements", out var requirements)
-            || requirements.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (!mod.TryGetObjectProperty("modRequirements", out var requirements)
+            || requirements.ValueKind != JsonValueKind.Object)
         {
             return NexusRequirements.Unknown;
         }
 
         var mods = new List<NexusRequirement>();
-        if (requirements.TryGetProperty("nexusRequirements", out var nexus)
+        if (requirements.TryGetObjectProperty("nexusRequirements", out var nexus)
             && nexus.ValueKind == JsonValueKind.Object
-            && nexus.TryGetProperty("nodes", out var nodes)
+            && nexus.TryGetObjectProperty("nodes", out var nodes)
             && nodes.ValueKind == JsonValueKind.Array)
         {
             foreach (var node in nodes.EnumerateArray())
             {
+                if (node.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
                 var parsedId = node.GetLong("modId");
                 mods.Add(new NexusRequirement(
                     parsedId > 0 ? parsedId : null,
@@ -252,12 +290,17 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         }
 
         var dlc = new List<NexusDlcRequirement>();
-        if (requirements.TryGetProperty("dlcRequirements", out var dlcArray)
+        if (requirements.TryGetObjectProperty("dlcRequirements", out var dlcArray)
             && dlcArray.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in dlcArray.EnumerateArray())
             {
-                var name = item.TryGetProperty("gameExpansion", out var expansion)
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var name = item.TryGetObjectProperty("gameExpansion", out var expansion)
                     ? expansion.GetNullableString("name")
                     : null;
                 if (!string.IsNullOrWhiteSpace(name))
@@ -272,7 +315,7 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
 
     private static IReadOnlyList<NexusModFile> ParseFiles(JsonElement data, long modId)
     {
-        if (!data.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+        if (!data.TryGetObjectProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
         {
             return [];
         }
@@ -280,6 +323,11 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         var result = new List<NexusModFile>();
         foreach (var file in files.EnumerateArray())
         {
+            if (file.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
             var sizeBytes = file.GetLong("sizeInBytes");
             var estimated = sizeBytes <= 0;
             if (sizeBytes <= 0)
@@ -310,10 +358,125 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
             .ToList();
     }
 
+    public static Dictionary<string, object?> BuildBrowseVariables(NexusModQuery query, DateTimeOffset? now = null)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var facets = new Dictionary<string, object?>
+        {
+            ["gameDomainName"] = new[] { NexusConstants.GameDomain }
+        };
+
+        var trimmedCategory = !query.IsModId && query.HasCategory ? query.Category!.Trim() : null;
+        var excludedSiblings = trimmedCategory is not null
+            ? NexusCategories.GetExcludedSiblingCategories(trimmedCategory)
+            : [];
+
+        // 精确按模组尾号 / 链接搜索时自动忽略分类与 30 天时间窗口，避免当前筛了别的分类导致直达搜空。
+        // 若分类名被其他官方分类包含（如 "Characters" ⊂ "New Characters"），则改走 filter.categoryName
+        // 组合 EQUALS + NOT_EQUALS 在服务端精准去重，避免 facets 分词匹配混入别的分类。
+        if (trimmedCategory is not null && excludedSiblings.Count == 0)
+        {
+            facets["categoryName"] = new[] { trimmedCategory };
+        }
+
+        var variables = new Dictionary<string, object?>
+        {
+            ["facets"] = facets,
+            ["sort"] = new[] { BuildSort(query.IsModId ? NexusModSort.Popular : query.Sort) },
+            ["offset"] = Math.Max(0, query.Offset),
+            ["count"] = Math.Clamp(query.Count, 1, 100)
+        };
+
+        if (query.IsModId)
+        {
+            // 尾号搜索也走列表：只筛出这一条结果，用户点卡片再进详情。
+            // Nexus 要求按 modId 过滤时必须同时带 gameId。
+            variables["filter"] = new Dictionary<string, object?>
+            {
+                ["gameId"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["value"] = NexusConstants.GameId.ToString(CultureInfo.InvariantCulture),
+                        ["op"] = "EQUALS"
+                    }
+                },
+                ["modId"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["value"] = query.ModId!.Value.ToString(CultureInfo.InvariantCulture),
+                        ["op"] = "EQUALS"
+                    }
+                }
+            };
+        }
+        else
+        {
+            var filter = new Dictionary<string, object?>();
+            if (trimmedCategory is not null && excludedSiblings.Count > 0)
+            {
+                var rules = new List<object>(1 + excludedSiblings.Count)
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["value"] = trimmedCategory,
+                        ["op"] = "EQUALS"
+                    }
+                };
+                foreach (var sibling in excludedSiblings)
+                {
+                    rules.Add(new Dictionary<string, object?>
+                    {
+                        ["value"] = sibling,
+                        ["op"] = "NOT_EQUALS"
+                    });
+                }
+
+                filter["categoryName"] = rules.ToArray();
+            }
+
+            if (query.IsSearch)
+            {
+                filter["nameStemmed"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["value"] = query.SearchText!.Trim(),
+                        ["op"] = "MATCHES"
+                    }
+                };
+            }
+
+            if (query.Sort == NexusModSort.Trending)
+            {
+                var cutoff = (now ?? DateTimeOffset.UtcNow).AddDays(-30).ToUnixTimeSeconds();
+                filter["createdAt"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["value"] = cutoff.ToString(CultureInfo.InvariantCulture),
+                        ["op"] = "GT"
+                    }
+                };
+            }
+
+            if (filter.Count > 0)
+            {
+                variables["filter"] = filter;
+            }
+        }
+
+        return variables;
+    }
+
     private static Dictionary<string, object?> BuildSort(NexusModSort sort)
     {
         var field = sort switch
         {
+            NexusModSort.Trending => "endorsements",
+            NexusModSort.Endorsed => "endorsements",
             NexusModSort.Newest => "createdAt",
             NexusModSort.Updated => "updatedAt",
             NexusModSort.Relevance => "relevance",
@@ -353,7 +516,7 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
                 response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, token)
                     .ConfigureAwait(false);
             }
-            catch (TaskCanceledException ex) when (!token.IsCancellationRequested)
+            catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
             {
                 throw new NexusException(NexusErrorKind.Timeout, "连接 Nexus 超时。", ex);
             }
@@ -364,16 +527,29 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
 
             using (response)
             {
-                var text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                string text;
+                try
+                {
+                    text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+                {
+                    throw new NexusException(NexusErrorKind.Timeout, "连接 Nexus 超时。", ex);
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw new NexusException(NexusErrorKind.Offline, "无法连接 Nexus，请检查网络。", ex);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
-                        var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(60);
+                        var wait = ReadRetryAfter(response);
                         _throttle.ReportRateLimited(wait);
                         throw new NexusException(
                             NexusErrorKind.RateLimited,
-                            $"Nexus 请求过于频繁，请在 {Math.Max(1, (int)wait.TotalSeconds)} 秒后重试。",
+                            $"Nexus 请求过于频繁，请在 {Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} 秒后重试。",
                             statusCode: 429,
                             retryAfter: wait);
                     }
@@ -391,12 +567,13 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
                     throw new NexusException(NexusErrorKind.InvalidResponse, "Nexus 返回了无法解析的数据。", ex);
                 }
 
-                if (document.RootElement.TryGetProperty("errors", out var errors)
+                if (document.RootElement.TryGetObjectProperty("errors", out var errors)
                     && errors.ValueKind == JsonValueKind.Array
                     && errors.GetArrayLength() > 0)
                 {
-                    var message = errors[0].GetNullableString("message") ?? "Nexus 返回了未知错误。";
-                    var code = errors[0].TryGetProperty("extensions", out var extensions)
+                    var firstError = errors[0];
+                    var message = firstError.GetNullableString("message") ?? "Nexus 返回了未知错误。";
+                    var code = firstError.TryGetObjectProperty("extensions", out var extensions)
                         ? extensions.GetNullableString("code")
                         : null;
                     document.Dispose();
@@ -417,5 +594,20 @@ public sealed class NexusGraphQlCatalog : INexusCatalog
         }
 
         return await _throttle.ExecuteAsync(Send, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static TimeSpan ReadRetryAfter(HttpResponseMessage response)
+    {
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+        {
+            return NexusRequestThrottle.ClampRetryAfter(delta);
+        }
+
+        if (response.Headers.RetryAfter?.Date is { } date)
+        {
+            return NexusRequestThrottle.ClampRetryAfter(date - DateTimeOffset.UtcNow);
+        }
+
+        return TimeSpan.FromSeconds(60);
     }
 }

@@ -76,7 +76,7 @@ public sealed partial class ShellViewModel
     public void OpenMissingModsView()
     {
         ModsPage.OpenMissingMods();
-        CurrentPage = ModsPage;
+        ShowMods();
     }
 
     private void RefreshMissingProfileMods()
@@ -89,20 +89,10 @@ public sealed partial class ShellViewModel
         }
         else
         {
-            var sourcesById = new Dictionary<string, ModSourceRecord>(StringComparer.OrdinalIgnoreCase);
-            foreach (var record in Nexus.Sources.Load())
-            {
-                if (record is null || string.IsNullOrWhiteSpace(record.UniqueId)) continue;
-                if (!string.Equals(record.GameDomain, NexusConstants.GameDomain, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!sourcesById.TryGetValue(record.UniqueId, out var existing) || record.InstalledAt >= existing.InstalledAt)
-                    sourcesById[record.UniqueId] = record;
-            }
-
             var rows = new List<MissingModRowViewModel>(missingIds.Count);
             foreach (var id in missingIds)
             {
-                sourcesById.TryGetValue(id, out var source);
-                rows.Add(new MissingModRowViewModel(id, source));
+                rows.Add(new MissingModRowViewModel(id, ModsPage.SourceIndex.Find(id)));
             }
             ModsPage.UpdateMissingProfileMods(PlanName, active?.Id, rows);
         }
@@ -174,7 +164,7 @@ public sealed partial class ShellViewModel
     {
         ModsPage.ShowFailure(message);
         if (ModsPage.IsMissingModsVisible) ModsPage.ShowMissingViewMessage(message, isError: true);
-        if (CurrentPage != ModsPage) ReportProfileError?.Invoke(message);
+        if (!IsOnModsPage) ReportProfileError?.Invoke(message);
         return false;
     }
 
@@ -353,7 +343,7 @@ public sealed partial class ShellViewModel
         var presentEnabled = ExpectedEnabledIds(next.Active!, scan).Count;
         var missing = next.Active!.Enabled.Count - presentEnabled;
         var message = missing > 0
-            ? $"已切换到「{next.Active.Name}」，启用 {presentEnabled} 个模组（另有 {missing} 个模组未找到）。"
+            ? $"已切换到「{next.Active.Name}」，启用 {presentEnabled} 个模组（另缺失 {missing} 个模组）。"
             : $"已切换到「{next.Active.Name}」，启用 {presentEnabled} 个模组。";
         Commit(next, message, apply: true, verifiedInput: scan);
     }
@@ -377,7 +367,7 @@ public sealed partial class ShellViewModel
         if (value.Length == 0) return "请填写方案名称。";
         if (value.Length > 32) return "方案名称最多 32 个字符。";
         return Profiles.Any(p => p.Id != exceptId && string.Equals(p.Name.Trim(), value, StringComparison.OrdinalIgnoreCase))
-            ? "这个名称已在使用，请换一个。" : null;
+            ? "方案名称已存在" : null;
     }
 
     private void CreateProfileFromPrompt()
@@ -460,7 +450,7 @@ public sealed partial class ShellViewModel
         var scan = ModsPage.ReadScan();
         var missing = target.Enabled.Count - ExpectedEnabledIds(target, scan).Count;
         var message = missing > 0
-            ? $"已删除方案「{active.Name}」，并切换到「{target.Name}」（另有 {missing} 个模组未找到）。模组文件均已保留。"
+            ? $"已删除方案「{active.Name}」，并切换到「{target.Name}」（另缺失 {missing} 个模组）。模组文件均已保留。"
             : $"已删除方案「{active.Name}」，并切换到「{target.Name}」。模组文件均已保留。";
         Commit(next, message, apply: true, verifiedInput: scan);
     }
@@ -476,7 +466,7 @@ public sealed partial class ShellViewModel
         MergeSwitches(next, scan);
         var missingCount = next.Active!.Enabled.Count - enabledNow.Count;
         var message = missingCount > 0
-            ? $"已保存「{next.Active.Name}」，启用 {enabledNow.Count} 个模组（保留 {missingCount} 个未找到的记录）。"
+            ? $"已保存「{next.Active.Name}」，启用 {enabledNow.Count} 个模组（保留 {missingCount} 条缺失模组记录）。"
             : $"已保存「{next.Active.Name}」，启用 {enabledNow.Count} 个模组。";
         var saved = Commit(next, message, capture: true);
         if (!enabledNow.SetEquals(EnabledIds(ModsPage.Snapshot()))) ModsPage.PublishScan(scan);
@@ -489,7 +479,7 @@ public sealed partial class ShellViewModel
         if (!CheckProfileTarget(false)) return false;
         var next = _profileState.Draft();
         if (next.Active is null || !next.Active.Enabled.Remove(uniqueId)) return false;
-        var ok = Commit(next, $"已从「{next.Active.Name}」移除未找到的模组 {uniqueId}。", apply: false);
+        var ok = Commit(next, $"已从「{next.Active.Name}」移除缺失模组 {uniqueId}。", apply: false);
         if (ok && ModsPage.IsMissingModsVisible)
             ModsPage.ShowMissingViewMessage($"已从「{next.Active.Name}」移除记录：{uniqueId}", isError: false);
         return ok;
@@ -510,9 +500,9 @@ public sealed partial class ShellViewModel
             if (next.Active.Enabled.Remove(id)) removed++;
         }
         if (removed == 0) return false;
-        var ok = Commit(next, $"已从「{next.Active.Name}」移除 {removed} 条未找到的模组记录。", apply: false);
+        var ok = Commit(next, $"已从「{next.Active.Name}」移除 {removed} 条缺失模组记录。", apply: false);
         if (ok && ModsPage.IsMissingModsVisible)
-            ModsPage.ShowMissingViewMessage($"已从「{next.Active.Name}」移除全部 {removed} 条未找到的模组记录。", isError: false);
+            ModsPage.ShowMissingViewMessage($"已从「{next.Active.Name}」移除全部 {removed} 条缺失模组记录。", isError: false);
         return ok;
     }
 
@@ -570,7 +560,7 @@ public sealed partial class ShellViewModel
                     && (job.IsActive || job.CanInstall));
                 if (duplicate is not null)
                 {
-                    row.SetStatus("该文件已在下方下载队列中。", isError: false);
+                    row.SetStatus("已在下载队列中", isError: false);
                     return;
                 }
 
@@ -584,7 +574,7 @@ public sealed partial class ShellViewModel
                     file.SizeIsEstimate ? 0 : file.SizeBytes,
                     file.Extension) { Target = target, ExpectedUniqueId = row.UniqueId };
                 await Nexus.Downloads.EnqueueAsync(request);
-                row.SetStatus("已加入下方下载队列，完成后将自动刷新。", isError: false);
+                row.SetStatus("已加入下载队列", isError: false);
             }
             catch (Exception ex)
             {
@@ -615,7 +605,7 @@ public sealed partial class ShellViewModel
                 return;
             }
             OpenExternal(NexusConstants.ModFilesPage(modId, best.FileId));
-            row.SetStatus("已在浏览器打开 Nexus 下载页，点击「Mod Manager 下载」后下方队列将自动开始下载。", isError: false);
+            row.SetStatus("已在浏览器打开 Nexus 下载页，点击「Mod Manager 下载」后队列将自动开始下载。", isError: false);
         }
         catch (Exception ex)
         {
@@ -681,7 +671,7 @@ public sealed partial class ShellViewModel
             if (duplicate is not null)
             {
                 foreach (var row in matchingRows)
-                    row.SetStatus("该文件已在下方下载队列中。", isError: false);
+                    row.SetStatus("已在下载队列中", isError: false);
                 return;
             }
 
@@ -705,7 +695,7 @@ public sealed partial class ShellViewModel
             };
             await Nexus.Downloads.EnqueueAsync(request);
             foreach (var row in matchingRows)
-                row.SetStatus("已加入下方下载队列，完成后将自动刷新。", isError: false);
+                row.SetStatus("已加入下载队列", isError: false);
         }
         catch (Exception ex)
         {
@@ -727,7 +717,7 @@ public sealed partial class ShellViewModel
         if (!_returnToMissingModsAfterEnqueue) return;
         _returnToMissingModsAfterEnqueue = false;
         ModsPage.OpenMissingMods();
-        CurrentPage = ModsPage;
+        ShowMods();
     }
 
     private void OnDownloadQueueJobChanged(object? sender, DownloadJob job)

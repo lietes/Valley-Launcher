@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using ValleyLauncher.Core.Nexus;
@@ -12,6 +11,7 @@ namespace ValleyLauncher.Infrastructure.Nexus;
 public sealed class HttpImageCache : IImageCache
 {
     private const long MaxImageBytes = 8L * 1024 * 1024;
+    private const int GateStripeCount = 32;
 
     private readonly HttpClient _http;
     private readonly string _cacheDirectory;
@@ -19,13 +19,18 @@ public sealed class HttpImageCache : IImageCache
     private readonly object _sync = new();
     private readonly Dictionary<string, byte[]> _memory = new(StringComparer.Ordinal);
     private readonly LinkedList<string> _order = new();
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim[] _gates;
 
     public HttpImageCache(HttpClient http, string cacheDirectory, int memoryLimit = 128)
     {
         _http = http;
         _cacheDirectory = cacheDirectory;
         _memoryLimit = Math.Max(8, memoryLimit);
+        _gates = new SemaphoreSlim[GateStripeCount];
+        for (var i = 0; i < _gates.Length; i++)
+        {
+            _gates[i] = new SemaphoreSlim(1, 1);
+        }
     }
 
     public async Task<byte[]?> GetAsync(string? url, CancellationToken cancellationToken = default)
@@ -42,13 +47,7 @@ public sealed class HttpImageCache : IImageCache
         }
 
         var path = PathFor(key);
-        if (TryReadDisk(path, out var disk))
-        {
-            Remember(key, disk);
-            return disk;
-        }
-
-        var gate = _gates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        var gate = GateFor(key);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -57,7 +56,9 @@ public sealed class HttpImageCache : IImageCache
                 return cached;
             }
 
-            if (TryReadDisk(path, out disk))
+            var disk = await Task.Run(() => TryReadDisk(path, out var data) ? data : null,
+                cancellationToken).ConfigureAwait(false);
+            if (disk is not null)
             {
                 Remember(key, disk);
                 return disk;
@@ -112,9 +113,13 @@ public sealed class HttpImageCache : IImageCache
 
             return buffer.Length == 0 ? null : buffer.ToArray();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
@@ -192,6 +197,36 @@ public sealed class HttpImageCache : IImageCache
         {
             // Caching is best-effort; the image is still displayed from memory.
         }
+    }
+
+    public int ClearCachedImages()
+    {
+        int removed = 0;
+        lock (_sync)
+        {
+            _memory.Clear();
+            _order.Clear();
+        }
+        var directory = new DirectoryInfo(_cacheDirectory);
+        if (!directory.Exists) return 0;
+        if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+            directory.Parent?.Attributes.HasFlag(FileAttributes.ReparsePoint) == true)
+            throw new IOException("图片缓存目录为链接，已停止清理。");
+        foreach (var file in directory.EnumerateFiles("*.img", SearchOption.TopDirectoryOnly))
+        {
+            var stem = Path.GetFileNameWithoutExtension(file.Name);
+            if (stem.Length != 40 || !stem.All(Uri.IsHexDigit) ||
+                file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            file.Delete();
+            removed++;
+        }
+        return removed;
+    }
+
+    private SemaphoreSlim GateFor(string key)
+    {
+        var hash = StringComparer.Ordinal.GetHashCode(key);
+        return _gates[(hash & int.MaxValue) % _gates.Length];
     }
 
     private string PathFor(string url)

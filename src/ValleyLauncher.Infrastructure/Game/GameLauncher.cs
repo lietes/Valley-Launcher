@@ -141,7 +141,11 @@ public sealed class GameLauncher : IGameLauncher
         try
         {
             Directory.CreateDirectory(_logDirectory);
-            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
+            var sanitized = message
+                .Replace("\r\n", " | ", StringComparison.Ordinal)
+                .Replace('\r', ' ')
+                .Replace('\n', ' ');
+            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {sanitized}{Environment.NewLine}";
             File.AppendAllText(Path.Combine(_logDirectory, "launch.log"), line, Encoding.UTF8);
         }
         catch

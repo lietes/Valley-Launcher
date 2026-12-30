@@ -43,7 +43,7 @@ public partial class ProfileMenu : Popup
             var item = CreateOption(profile.Name, () => vm.ActivateProfile(profile),
                 rightText, warning: dirty || missingCount > 0, immediateClose: vm.HasProfileChanges);
             item.ToolTip = missingCount > 0
-                ? $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组（{missingCount} 个未找到）"
+                ? $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组（缺失 {missingCount} 个）"
                 : $"{profile.Name} · 已保存 {profile.Enabled.Count} 个启用模组";
 
             if (active)
@@ -87,10 +87,10 @@ public partial class ProfileMenu : Popup
 
         Options.Children.Add(new Separator());
         if (vm.HasMissingProfileMods)
-            Add("查看未找到的模组…", vm.OpenMissingModsView, $"{vm.MissingProfileModCount} 个", warning: true);
+            Add("查看缺失模组…", vm.OpenMissingModsView, $"{vm.MissingProfileModCount} 个", warning: true);
         Add("新建方案…", () => vm.NewProfileCommand.Execute(null), immediateClose: true);
         if (vm.HasProfileChanges)
-            Add("保存当前开关", () => vm.CaptureProfileCommand.Execute(null), vm.CurrentPage == vm.ModsPage ? "Ctrl+S" : null);
+            Add("保存当前开关", () => vm.CaptureProfileCommand.Execute(null), vm.IsOnModsPage ? "Ctrl+S" : null);
         Add(vm.HasProfileChanges ? "复制已保存的方案…" : "复制当前方案…", () => vm.DuplicateProfileCommand.Execute(null), immediateClose: true);
         Add("重命名…", () => vm.RenameProfileCommand.Execute(null), immediateClose: true);
         Options.Children.Add(new Separator());
@@ -243,7 +243,7 @@ public partial class ProfileMenu : Popup
             _anchor.Focus();
         }
         else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control &&
-            Window.GetWindow(_anchor)?.DataContext is ShellViewModel { CurrentPage: ModsPageViewModel } vm)
+            Window.GetWindow(_anchor)?.DataContext is ShellViewModel { IsOnModsPage: true } vm)
         {
             CloseAnimated();
             e.Handled = true;

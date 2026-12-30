@@ -13,8 +13,8 @@ public sealed class InstallPlanViewModel
         Items = plan.Items.Select(i => new InstallPlanRowViewModel(i)).ToList();
 
         ConfigText = plan.Items.Any(i => !i.IsSkipped && i.PreservedFile is not null)
-            ? "保留已有的 config.json 和 user-config.json。新包中的同名模板另存到备份下的 .defaults。"
-            : "这批模组里没有已有的配置文件，不需要保留。";
+            ? "保留已有的 config.json 和 user-config.json，新模板另存至备份 .defaults。"
+            : "无现有配置文件";
 
         WarningText = string.Join("\n", plan.Warnings);
         ConfirmText = plan.InstallCount == 1 ? "安装 1 个" : $"安装 {plan.InstallCount} 个";

@@ -35,6 +35,7 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
     private bool _inCompletionDwell;
     private bool _collapseWhenPopoverCloses;
     private int _completedDwellCount;
+    private string? _completedModName;
     private string? _dismissedSummarySignature;
     private string? _currentAttentionSignature;
 
@@ -490,6 +491,8 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
         {
             _sessionSawActive = false;
             var completedCount = _sessionCompletedJobIds.Count;
+            _completedModName = completedCount == 1 && allUniqueJobs.FirstOrDefault(job => _sessionCompletedJobIds.Contains(job.Id)) is { } completed
+                ? DisplayModName(completed) : null;
             _sessionBatchJobIds.Clear();
             _sessionCompletedJobIds.Clear();
 
@@ -526,13 +529,7 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
         if (activeJobs.Count == 1)
         {
             var job = activeJobs[0];
-            var name = DisplayModName(job);
-            HeadlineText = job.State switch
-            {
-                DownloadState.Downloading => $"下载中 · {name}",
-                DownloadState.Installing => $"安装中 · {name}",
-                _ => $"准备下载 · {name}",
-            };
+            HeadlineText = DisplayModName(job);
 
             var indeterminate = job.State is DownloadState.Waiting
                 or DownloadState.Resolving
@@ -546,8 +543,8 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
                 DownloadState.Waiting => "排队中…",
                 DownloadState.Resolving => "获取链接…",
                 DownloadState.Installing => "安装中…",
-                DownloadState.Downloading when job.ExpectedBytes > 0 => $"{job.ProgressPercent}%",
-                DownloadState.Downloading when job.BytesReceived > 0 => DownloadRowViewModel.FormatBytes(job.BytesReceived),
+                DownloadState.Downloading when job.ExpectedBytes > 0 => $"下载中 · {job.ProgressPercent}%",
+                DownloadState.Downloading when job.BytesReceived > 0 => $"下载中 · {DownloadRowViewModel.FormatBytes(job.BytesReceived)}",
                 _ => "下载中…",
             };
         }
@@ -572,16 +569,15 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
             var totalBatch = Math.Max(activeJobs.Count, batchJobs.Count);
             var runningCount = activeJobs.Count(j => j.State is DownloadState.Downloading or DownloadState.Installing);
 
-            HeadlineText = runningCount > 0
-                ? $"正在下载 {runningCount}/{totalBatch} 项"
-                : $"下载队列 · {activeJobs.Count} 项进行中";
+            HeadlineText = $"下载任务 · 共 {totalBatch} 项";
 
             var (percent, indeterminate) = ComputeAggregateProgress(batchJobs, runningCount);
             ProgressPercent = percent;
             IsIndeterminate = indeterminate;
-            SubText = indeterminate
-                ? (runningCount > 0 ? "下载中…" : "准备中…")
-                : $"{percent}%";
+            var installing = activeJobs.Count(j => j.State == DownloadState.Installing);
+            var state = runningCount == 0 ? "准备中…" : installing == runningCount ? "安装中…"
+                : installing > 0 ? "下载并安装中" : "下载中";
+            SubText = indeterminate || installing == runningCount ? state : $"{state} · {percent}%";
         }
 
         ToolTipText = $"{HeadlineText} · {SubText}";
@@ -655,11 +651,15 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
 
         var isPending = downloadedJobs.Count > 0;
         var tone = isPending ? "pending" : "error";
-        var headline = isPending
-            ? $"{downloadedJobs.Count} 个模组待安装"
-            : $"{failedJobs.Count} 个任务需处理";
-        var subText = isPending ? "点击查看并安装" : "点击重试或查看";
-        var badgeCount = isPending ? downloadedJobs.Count + failedJobs.Count : failedJobs.Count;
+        var badgeCount = downloadedJobs.Count + failedJobs.Count;
+        var headline = badgeCount == 1
+            ? DisplayModName(isPending ? downloadedJobs[0] : failedJobs[0])
+            : "下载任务";
+        var subText = badgeCount == 1
+            ? (isPending ? "待安装" : failedJobs[0].State == DownloadState.Expired ? "链接已过期" : "任务失败")
+            : !isPending ? $"{failedJobs.Count} 项需处理"
+            : failedJobs.Count == 0 ? $"{downloadedJobs.Count} 项待安装"
+            : $"{downloadedJobs.Count} 项待安装 · {failedJobs.Count} 项需处理";
         var manuallyCollapsed = string.Equals(_dismissedSummarySignature, signature, StringComparison.Ordinal);
 
         ToneKind = tone;
@@ -685,10 +685,8 @@ public sealed class DownloadTrayViewModel : ObservableObject, IDisposable
         BadgeCount = 0;
         ShowBadge = false;
         CanDismissPill = true;
-        HeadlineText = completedCount > 1
-            ? $"✓ 已完成 {completedCount} 个下载任务"
-            : "✓ 下载安装已完成";
-        SubText = "点击查看记录";
+        HeadlineText = _completedModName ?? "下载任务";
+        SubText = completedCount > 1 ? $"已完成 {completedCount} 项" : "安装完成";
         ToolTipText = $"{HeadlineText} · {SubText}";
     }
 

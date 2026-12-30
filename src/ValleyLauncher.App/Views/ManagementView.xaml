@@ -1,0 +1,292 @@
+<UserControl x:Class="ValleyLauncher.App.Views.ManagementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:ValleyLauncher.App.Views"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors">
+  <UserControl.Resources>
+    <!-- 紧凑顶栏子导航项：小图标 + 13px 字号，尽量少占纵向空间 -->
+    <Style x:Key="ManagementTopTab" TargetType="ListBoxItem">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Margin" Value="0,0,4,0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Grid Background="Transparent" Height="34">
+              <Border x:Name="HoverBg" Background="{DynamicResource HoverBrush}" CornerRadius="6"
+                      Margin="0,3,0,5" Opacity="0" IsHitTestVisible="False"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center"
+                          Margin="10,0,10,2" IsHitTestVisible="False">
+                <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                           FontWeight="Normal" Margin="0,0,6,0" VerticalAlignment="Center" />
+                <ContentPresenter VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Height="2" Margin="10,0,10,0" CornerRadius="1" VerticalAlignment="Bottom"
+                      Background="{DynamicResource AccentBrush}" Opacity="0" IsHitTestVisible="False"
+                      behaviors:Motion.Lit="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}}" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="FontWeight" Value="Medium" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 概览横条清单行：整行可点、柔和悬停与右侧引导箭头，风格与设置/模组列表统一 -->
+    <Style x:Key="OverviewListRow" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="18,15" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="Transparent">
+              <Border Background="{DynamicResource HoverBrush}" Opacity="0" IsHitTestVisible="False"
+                      behaviors:Motion.Lit="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" />
+              <Border Background="{DynamicResource SelectedBrush}" Opacity="0" IsHitTestVisible="False"
+                      behaviors:Motion.Press="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}" />
+              <ContentPresenter Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- 顶部紧凑子导航栏（概览 / 模组 / 存档，后续新模块直接顺延） -->
+    <Border Grid.Row="0" Padding="24,8,34,0"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            IsEnabled="{Binding Mods.IsModListVisible}">
+      <ListBox x:Name="Sections" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+               HorizontalAlignment="Left"
+               ItemContainerStyle="{StaticResource ManagementTopTab}" AutomationProperties.Name="管理子页"
+               KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once">
+        <ListBox.Template>
+          <ControlTemplate TargetType="ListBox"><ItemsPresenter /></ControlTemplate>
+        </ListBox.Template>
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBoxItem Content="概览" Tag="&#xE80A;" AutomationProperties.Name="概览" />
+        <ListBoxItem Content="模组" Tag="&#xE8F1;" AutomationProperties.Name="模组" />
+        <ListBoxItem Content="存档" Tag="&#xE74E;" AutomationProperties.Name="存档" />
+      </ListBox>
+    </Border>
+
+    <!-- 子页 0：概览（横条清单风） -->
+    <ScrollViewer x:Name="OverviewScroll" Grid.Row="1"
+                  behaviors:SmoothScroll.IsEnabled="True"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Visibility="{Binding ShowingOverview, Converter={StaticResource BoolToVisibility}}">
+      <StackPanel Margin="34,20,34,28" MaxWidth="{DynamicResource PageMaxWidth}"
+                  behaviors:Motion.Reveal="True">
+        <Border Style="{StaticResource Card}" Padding="0" ClipToBounds="True">
+          <StackPanel>
+            <!-- 模组入口 -->
+            <Button x:Name="OverviewModsRow" Style="{StaticResource OverviewListRow}"
+                    Command="{Binding OpenSectionCommand}" CommandParameter="1"
+                    AutomationProperties.Name="打开模组管理">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8" Margin="0,0,14,0"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                  <TextBlock Text="模组" FontSize="14" FontWeight="Medium">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="{Binding ModsSummaryText}" Style="{StaticResource Secondary}"
+                             FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border CornerRadius="5" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center"
+                          Background="{DynamicResource WarnWeakBrush}"
+                          Visibility="{Binding ModsHasIssues, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding ModsIssueBadgeText}" FontSize="11.5" FontWeight="Medium"
+                               Foreground="{DynamicResource WarnBrush}" />
+                  </Border>
+                  <Border CornerRadius="5" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center"
+                          Background="{DynamicResource SurfaceAlt2Brush}"
+                          Visibility="{Binding DataContext.ShowPlanPill, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                    <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                      <Run Text="方案 · " /><Run Text="{Binding DataContext.ProfileLabel, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
+                    </TextBlock>
+                  </Border>
+                  <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                             VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
+            <Border Height="1" Background="{DynamicResource LineBrush}" Margin="18,0" />
+
+            <!-- 存档入口 -->
+            <Button x:Name="OverviewSavesRow" Style="{StaticResource OverviewListRow}"
+                    Command="{Binding OpenSectionCommand}" CommandParameter="2"
+                    AutomationProperties.Name="打开存档管理">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8" Margin="0,0,14,0"
+                        Background="{DynamicResource SurfaceAltBrush}"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                  <TextBlock Text="存档" FontSize="14" FontWeight="Medium">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="{Binding SavesSummaryText}" Style="{StaticResource Muted}"
+                             FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                           VerticalAlignment="Center" Foreground="{DynamicResource TextTertiaryBrush}" />
+              </Grid>
+            </Button>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 子页 1：模组（保留视图实例，切换时不重置列表和滚动位置） -->
+    <Grid Grid.Row="1" Visibility="{Binding ShowingMods, Converter={StaticResource BoolToVisibility}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <Grid Grid.Row="0" Margin="34,14,42,0" IsEnabled="{Binding Mods.IsModListVisible}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Button HorizontalAlignment="Left" x:Name="PlanPill" Style="{StaticResource PlanPill}"
+                VerticalAlignment="Center" Click="OnPlanPillClick"
+                AutomationProperties.Name="切换模组方案"
+                ToolTip="切换 / 新建 / 复制模组方案"
+                Visibility="{Binding DataContext.ShowPlanPill, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+          <DockPanel>
+            <TextBlock x:Name="PlanChevron" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9" Margin="6,0,0,0"
+                       VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" behaviors:Motion.RotateTo="0"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
+            <TextBlock Text="当前方案" FontSize="11" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
+            <TextBlock Text="·" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
+            <TextBlock Text="{Binding DataContext.ProfileLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                       FontSize="12" FontWeight="Medium" Margin="6,0,0,0" VerticalAlignment="Center"
+                       MaxWidth="164" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="SavePlan" Content="保存方案" Style="{StaticResource SecondaryButton}"
+                  Height="34" Margin="0,0,10,0"
+                  ToolTip="把当前开关保存到本方案 (Ctrl+S)"
+                  behaviors:Motion.Present="{Binding DataContext.HasProfileChanges, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=False}"
+                  behaviors:Motion.PresentShiftX="6" behaviors:Motion.PresentShiftY="0"
+                  Command="{Binding DataContext.CaptureProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+          <Button Content="导入模组" Style="{StaticResource PrimaryButton}"
+                  Height="34" Margin="0,0,8,0"
+                  Click="OnImportClick"
+                  ToolTip="选 zip 压缩包导入；也可以直接把 zip 拖进这个窗口" />
+          <Button Content="&#xED25;" Style="{StaticResource IconButton}"
+                  Width="30" Height="30" FontSize="14" Margin="0,0,4,0" VerticalAlignment="Center"
+                  ToolTip="打开模组文件夹" AutomationProperties.Name="打开模组文件夹"
+                  Command="{Binding Mods.OpenModsFolderCommand}" />
+          <Button Content="&#xE72C;" Style="{StaticResource IconButton}"
+                  Width="30" Height="30" FontSize="14" VerticalAlignment="Center"
+                  behaviors:Motion.SpinOnClick="True"
+                  ToolTip="重新扫描" AutomationProperties.Name="重新扫描"
+                  Command="{Binding Mods.RescanCommand}" />
+        </StackPanel>
+      </Grid>
+
+      <views:ModsView Grid.Row="1" x:Name="InstalledMods" DataContext="{Binding Mods}" />
+    </Grid>
+
+    <!-- 子页 2：存档 -->
+    <views:SavesView Grid.Row="1" Visibility="{Binding ShowingSaves, Converter={StaticResource BoolToVisibility}}" />
+  </Grid>
+</UserControl>

@@ -1,0 +1,27 @@
+<Window x:Class="ValleyLauncher.App.Views.SimulationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="界面预览 · 模拟数据" Width="1060" Height="750" MinHeight="480" MinWidth="770"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        FontFamily="{DynamicResource AppFontFamily}" FontSize="14"
+        Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <Border Padding="22,16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <StackPanel>
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="离线模拟" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+          <ListBox x:Name="Groups" Style="{StaticResource SegList}" HorizontalAlignment="Left"
+                   SelectionChanged="OnGroupChanged" />
+        </DockPanel>
+        <WrapPanel x:Name="Choices" Margin="0,6,0,0" />
+        <TextBlock x:Name="Result" Style="{StaticResource Secondary}" Margin="1,8,0,0" />
+      </StackPanel>
+    </Border>
+    <ContentControl x:Name="Host" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+  </Grid>
+</Window>

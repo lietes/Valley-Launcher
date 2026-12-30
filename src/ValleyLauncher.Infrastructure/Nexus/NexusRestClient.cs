@@ -37,6 +37,13 @@ public sealed class NexusRestClient(HttpClient http, NexusRequestThrottle? throt
         {
             using var document = JsonDocument.Parse(body.Json, DocumentOptions);
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new NexusException(
+                    NexusErrorKind.InvalidResponse,
+                    "Nexus 返回了无法识别的账户信息。");
+            }
+
             var userId = root.GetLong("user_id");
             var name = root.GetString("name");
             var premium = root.GetBool("is_premium");
@@ -138,30 +145,58 @@ public sealed class NexusRestClient(HttpClient http, NexusRequestThrottle? throt
         async Task<(string, NexusRateLimitInfo)> Send(CancellationToken token)
         {
             using var request = requestFactory();
-            using var response = await http
-                .SendAsync(request, HttpCompletionOption.ResponseContentRead, token)
-                .ConfigureAwait(false);
-
-            var text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-            var rateLimit = RateLimitInfo.FromHeaders(response);
-
-            if (!response.IsSuccessStatusCode)
+            HttpResponseMessage response;
+            try
             {
-                if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                {
-                    var wait = RetryAfter(response);
-                    throttle?.ReportRateLimited(wait);
-                    throw new NexusException(
-                        NexusErrorKind.RateLimited,
-                        $"Nexus 请求过于频繁，请在 {Math.Max(1, (int)wait.TotalSeconds)} 秒后重试。",
-                        statusCode: 429,
-                        retryAfter: wait);
-                }
-
-                throw NexusException.FromStatus((int)response.StatusCode, Describe(text), RetryAfter(response));
+                response = await http
+                    .SendAsync(request, HttpCompletionOption.ResponseContentRead, token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+            {
+                throw new NexusException(NexusErrorKind.Timeout, "连接 Nexus 超时，请稍后重试。", ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new NexusException(NexusErrorKind.Offline, "无法连接 Nexus，请检查网络。", ex);
             }
 
-            return (text, rateLimit);
+            using (response)
+            {
+                string text;
+                try
+                {
+                    text = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+                {
+                    throw new NexusException(NexusErrorKind.Timeout, "连接 Nexus 超时，请稍后重试。", ex);
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw new NexusException(NexusErrorKind.Offline, "无法连接 Nexus，请检查网络。", ex);
+                }
+
+                var rateLimit = RateLimitInfo.FromHeaders(response);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                    {
+                        var wait = RetryAfter(response);
+                        throttle?.ReportRateLimited(wait);
+                        throw new NexusException(
+                            NexusErrorKind.RateLimited,
+                            $"Nexus 请求过于频繁，请在 {Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} 秒后重试。",
+                            statusCode: 429,
+                            retryAfter: wait);
+                    }
+
+                    throw NexusException.FromStatus((int)response.StatusCode, Describe(text), RetryAfter(response));
+                }
+
+                return (text, rateLimit);
+            }
         }
 
         return throttle is null ? await Send(cancellationToken) : await throttle.ExecuteAsync(Send, cancellationToken);
@@ -177,12 +212,15 @@ public sealed class NexusRestClient(HttpClient http, NexusRequestThrottle? throt
         try
         {
             using var document = JsonDocument.Parse(body, DocumentOptions);
-            foreach (var name in new[] { "message", "error" })
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
-                var message = document.RootElement.GetNullableString(name);
-                if (!string.IsNullOrWhiteSpace(message))
+                foreach (var name in new[] { "message", "error" })
                 {
-                    return message;
+                    var message = document.RootElement.GetNullableString(name);
+                    if (!string.IsNullOrWhiteSpace(message))
+                    {
+                        return message;
+                    }
                 }
             }
         }
@@ -198,13 +236,13 @@ public sealed class NexusRestClient(HttpClient http, NexusRequestThrottle? throt
     {
         if (response.Headers.RetryAfter?.Delta is { } delta)
         {
-            return delta;
+            return NexusRequestThrottle.ClampRetryAfter(delta);
         }
 
         if (response.Headers.RetryAfter?.Date is { } date)
         {
             var wait = date - DateTimeOffset.UtcNow;
-            return wait > TimeSpan.Zero ? wait : TimeSpan.FromSeconds(60);
+            return NexusRequestThrottle.ClampRetryAfter(wait);
         }
 
         return TimeSpan.FromSeconds(60);
@@ -213,12 +251,14 @@ public sealed class NexusRestClient(HttpClient http, NexusRequestThrottle? throt
 
 internal static class RateLimitInfo
 {
+    private const long MaxUnixSeconds = 253402300799L;
+
     public static NexusRateLimitInfo FromHeaders(HttpResponseMessage response)
     {
         var hourly = ReadInt(response, "x-rl-hourly-remaining");
         var daily = ReadInt(response, "x-rl-daily-remaining");
         DateTimeOffset? reset = null;
-        if (ReadInt(response, "x-rl-daily-reset") is { } epoch && epoch > 0)
+        if (ReadLong(response, "x-rl-daily-reset") is { } epoch && epoch is > 0 and <= MaxUnixSeconds)
         {
             reset = DateTimeOffset.FromUnixTimeSeconds(epoch);
         }
@@ -236,6 +276,24 @@ internal static class RateLimitInfo
         foreach (var raw in values)
         {
             if (int.TryParse(raw, out var value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private static long? ReadLong(HttpResponseMessage response, string name)
+    {
+        if (!response.Headers.TryGetValues(name, out var values))
+        {
+            return null;
+        }
+
+        foreach (var raw in values)
+        {
+            if (long.TryParse(raw, out var value))
             {
                 return value;
             }

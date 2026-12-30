@@ -23,8 +23,10 @@ public partial class ModsView : UserControl
 
         // 拖 zip 进来也能导入；整个页面都可以放。
         AllowDrop = true;
-        DragOver += OnDragOver;
-        Drop += OnDrop;
+        PreviewDragEnter += OnDragOver;
+        PreviewDragOver += OnDragOver;
+        PreviewDragLeave += (_, _) => Motion.SetPresent(ArchiveDropCue, false);
+        PreviewDrop += OnDrop;
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && Page?.HasActiveModInfo == true)
@@ -40,13 +42,21 @@ public partial class ModsView : UserControl
             AttachSmoothScroll();
             SubscribePage(DataContext as ModsPageViewModel);
         };
-        Unloaded += (_, _) => SubscribePage(null);
+        Unloaded += (_, _) =>
+        {
+            Motion.SetPresent(ArchiveDropCue, false);
+            Motion.SnapModalClosed(MissingModsRoot, ModalBackdrop, ModalDialog);
+            Motion.SnapModalClosed(ModInfoRoot, ModInfoBackdrop, ModInfoDialog);
+            ModInfoDialog.DataContext = null;
+            SubscribePage(null);
+        };
         DataContextChanged += (_, e) => SubscribePage(IsLoaded ? e.NewValue as ModsPageViewModel : null);
     }
 
     private void SubscribePage(ModsPageViewModel? page)
     {
         if (ReferenceEquals(_observedPage, page)) return;
+        _listExit?.Reset();
         if (_observedPage is not null)
         {
             _observedPage.PropertyChanged -= OnPagePropertyChanged;
@@ -57,101 +67,106 @@ public partial class ModsView : UserControl
         {
             _observedPage.PropertyChanged += OnPagePropertyChanged;
             _observedPage.FilterChanged += OnFilterChanged;
+            FilterOptions.GetBindingExpression(ListBox.SelectedIndexProperty)?.UpdateTarget();
+            SyncModalsImmediate();
         }
+        else
+        {
+            Motion.SnapModalClosed(MissingModsRoot, ModalBackdrop, ModalDialog);
+            Motion.SnapModalClosed(ModInfoRoot, ModInfoBackdrop, ModInfoDialog);
+            ModInfoDialog.DataContext = null;
+        }
+    }
+
+    private void SyncModalsImmediate()
+    {
+        if (_observedPage?.IsMissingModsVisible == true)
+        {
+            MissingModsRoot.Visibility = Visibility.Visible;
+            MissingModsRoot.IsHitTestVisible = true;
+            ModalBackdrop.Opacity = 1;
+            Motion.SnapTransform(ModalDialog);
+        }
+        else
+        {
+            Motion.SnapModalClosed(MissingModsRoot, ModalBackdrop, ModalDialog);
+        }
+
+        if (_observedPage?.ActiveModInfo is { } info)
+        {
+            ModInfoDialog.DataContext = info;
+            ModInfoRoot.Visibility = Visibility.Visible;
+            ModInfoRoot.IsHitTestVisible = true;
+            ModInfoBackdrop.Opacity = 1;
+            Motion.SnapTransform(ModInfoDialog);
+        }
+        else
+        {
+            Motion.SnapModalClosed(ModInfoRoot, ModInfoBackdrop, ModInfoDialog);
+            ModInfoDialog.DataContext = null;
+        }
+    }
+
+    private ListExit? _listExit;
+
+    // 仅界面操作需要短暂保留上一批行。首页跳到「异常」等程序调用仍会同步生效。
+    private async void OnFilterRequested(object sender, SelectionChangedEventArgs e)
+    {
+        if (_observedPage is not { } page || sender is not ListBox options ||
+            !ReferenceEquals(options.DataContext, page)) return;
+        var target = options.SelectedIndex;
+        if (target < 0 || target == page.FilterIndex)
+        {
+            _listExit?.Reset();
+            return;
+        }
+        if (PageScroll.HasItems && !await (_listExit ??= new ListExit(LocalListSurface, LocalExitShift))
+            .PlayAsync(ms: 90)) return;
+        if (ReferenceEquals(_observedPage, page) && target == options.SelectedIndex)
+            options.GetBindingExpression(ListBox.SelectedIndexProperty)?.UpdateSource();
     }
 
     private void OnFilterChanged()
     {
         if (IsVisible && _observedPage?.IsModListVisible == true)
-            Motion.StaggerItems(PageScroll, maxItems: 12, stepMs: 18, fromY: 14, durationMs: 235);
+            Motion.StaggerItems(PageScroll, maxItems: 12, stepMs: 15, fromY: 19, durationMs: 265);
     }
 
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ModsPageViewModel.IsMissingModsVisible) && IsVisible)
+        if (e.PropertyName == nameof(ModsPageViewModel.IsMissingModsVisible))
         {
             if (_observedPage?.IsMissingModsVisible == true)
             {
-                MissingModsScroll.ScrollToTop();
-                PlayMissingModalEnter();
+                Motion.OpenModal(MissingModsRoot, ModalBackdrop, ModalDialog, () => MissingModsScroll.ScrollToTop());
             }
             else
             {
-                ModalBackdrop.BeginAnimation(OpacityProperty, null);
-                ModalBackdrop.Opacity = 1;
-                Motion.SnapTransform(ModalDialog);
+                Motion.CloseModal(MissingModsRoot, ModalBackdrop, ModalDialog);
             }
         }
-        else if (e.PropertyName == nameof(ModsPageViewModel.HasActiveModInfo) && IsVisible)
+        else if (e.PropertyName == nameof(ModsPageViewModel.HasActiveModInfo) || e.PropertyName == nameof(ModsPageViewModel.ActiveModInfo))
         {
-            if (_observedPage?.HasActiveModInfo == true)
+            if (_observedPage?.ActiveModInfo is { } info)
             {
-                ModInfoScroll.ScrollToTop();
-                PlayModInfoModalEnter();
+                var alreadyOpen = ModInfoRoot.Visibility == Visibility.Visible && ModInfoRoot.IsHitTestVisible;
+                ModInfoDialog.DataContext = info;
+                if (!alreadyOpen)
+                {
+                    Motion.OpenModal(ModInfoRoot, ModInfoBackdrop, ModInfoDialog, () => ModInfoScroll.ScrollToTop());
+                }
             }
-            else
+            else if (ModInfoRoot.Visibility == Visibility.Visible)
             {
-                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
-                ModInfoBackdrop.Opacity = 1;
-                Motion.SnapTransform(ModInfoDialog);
+                Motion.CloseModal(ModInfoRoot, ModInfoBackdrop, ModInfoDialog, () =>
+                {
+                    if (_observedPage?.ActiveModInfo is null)
+                    {
+                        ModInfoDialog.DataContext = null;
+                    }
+                });
             }
         }
-    }
-
-    private void PlayMissingModalEnter()
-    {
-        Motion.AfterLayout(
-            ModalDialog,
-            prepare: () =>
-            {
-                ModalBackdrop.BeginAnimation(OpacityProperty, null);
-                ModalBackdrop.Opacity = 0;
-                Motion.PrepareTransform(ModalDialog, fromX: 0, fromY: 14, fromScale: 0.96);
-            },
-            start: () =>
-            {
-                ModalBackdrop.Opacity = 1;
-                ModalBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(165))
-                {
-                    FillBehavior = FillBehavior.Stop,
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                });
-                Motion.AnimateTransform(ModalDialog, fromX: 0, fromY: 14, fromScale: 0.96, delayMs: 0, opacityMs: 185, moveMs: 245);
-            },
-            snap: () =>
-            {
-                ModalBackdrop.BeginAnimation(OpacityProperty, null);
-                ModalBackdrop.Opacity = 1;
-                Motion.SnapTransform(ModalDialog);
-            });
-    }
-
-    private void PlayModInfoModalEnter()
-    {
-        Motion.AfterLayout(
-            ModInfoDialog,
-            prepare: () =>
-            {
-                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
-                ModInfoBackdrop.Opacity = 0;
-                Motion.PrepareTransform(ModInfoDialog, fromX: 0, fromY: 14, fromScale: 0.96);
-            },
-            start: () =>
-            {
-                ModInfoBackdrop.Opacity = 1;
-                ModInfoBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(165))
-                {
-                    FillBehavior = FillBehavior.Stop,
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                });
-                Motion.AnimateTransform(ModInfoDialog, fromX: 0, fromY: 14, fromScale: 0.96, delayMs: 0, opacityMs: 185, moveMs: 245);
-            },
-            snap: () =>
-            {
-                ModInfoBackdrop.BeginAnimation(OpacityProperty, null);
-                ModInfoBackdrop.Opacity = 1;
-                Motion.SnapTransform(ModInfoDialog);
-            });
     }
 
     private void OnModalBackdropClick(object sender, MouseButtonEventArgs e)
@@ -180,15 +195,6 @@ public partial class ModsView : UserControl
         }
     }
 
-    /// <summary>标题右边的方案胶囊：菜单和侧栏那个按钮完全一样，都走 MainWindow.OpenProfileMenu。</summary>
-    private void OnPlanPillClick(object sender, RoutedEventArgs e)
-    {
-        if (Window.GetWindow(this) is MainWindow window)
-        {
-            window.OpenProfileMenu((FrameworkElement)sender);
-        }
-    }
-
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
     {
         var count = VisualTreeHelper.GetChildrenCount(root);
@@ -212,10 +218,11 @@ public partial class ModsView : UserControl
     private ModsPageViewModel? Page => DataContext as ModsPageViewModel;
 
     /// <summary>「导入模组」：选 zip → 预览 → 确认后写入。</summary>
-    private async void OnImportClick(object sender, RoutedEventArgs e)
+    internal async Task ChooseArchivesAsync()
     {
         try
         {
+            if (Page?.AcceptInstallNotice?.Invoke() == false) return;
             var dialog = new OpenFileDialog
             {
                 Title = "选择要安装的模组压缩包",
@@ -238,13 +245,16 @@ public partial class ModsView : UserControl
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = HasArchives(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        var canImport = HasArchives(e) && e.AllowedEffects.HasFlag(DragDropEffects.Copy);
+        Motion.SetPresent(ArchiveDropCue, canImport);
+        e.Effects = canImport ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (!HasArchives(e))
+        Motion.SetPresent(ArchiveDropCue, false);
+        if (!HasArchives(e) || !e.AllowedEffects.HasFlag(DragDropEffects.Copy))
         {
             return;
         }

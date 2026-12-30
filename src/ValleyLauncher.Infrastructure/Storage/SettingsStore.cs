@@ -28,7 +28,27 @@ public sealed class SettingsStore
 
     private readonly string _directory;
     private readonly string _file;
-    private readonly GuardedJsonFile<AppSettings> _json;
+    // 默认文件随程序集分发；用户文件只写差异。仍通过 GuardedJsonFile 保护原文件与外部更改。
+    private readonly GuardedJsonFile<Dictionary<string, JsonElement>> _json;
+    private readonly Dictionary<string, JsonElement> _defaults;
+    public bool NeedsWelcome { get; private set; }
+
+    public static AppSettings DistributionDefaults()
+    {
+        using var stream = typeof(SettingsStore).Assembly.GetManifestResourceStream("settings.defaults.json")
+            ?? throw new InvalidOperationException("缺少默认设置。");
+        return JsonSerializer.Deserialize<AppSettings>(stream, Options) ?? throw new JsonException();
+    }
+
+    private AppSettings Merge(Dictionary<string, JsonElement> overrides)
+    {
+        var values = new Dictionary<string, JsonElement>(_defaults, StringComparer.OrdinalIgnoreCase);
+        if (overrides.Keys.Any(k => k.Equals("showStartupIntro", StringComparison.OrdinalIgnoreCase)))
+            values.Remove("startupIntro");
+        foreach (var (key, value) in overrides) values[key] = value;
+        return JsonSerializer.SerializeToElement(values, Options).Deserialize<AppSettings>(Options)
+            ?? throw new JsonException();
+    }
     public string? ReadError => _json.ReadError;
 
     /// <summary>便携模式：把这个环境变量指向一个目录，设置就写到那儿而不是 %APPDATA%。</summary>
@@ -40,7 +60,9 @@ public sealed class SettingsStore
         _directory = directory ?? ResolveDataDirectory(out note);
         LastError = note;
         _file = Path.Combine(_directory, "settings.json");
-        _json = new(_file, Options);
+        _defaults = JsonSerializer.SerializeToElement(DistributionDefaults(), Options)
+            .Deserialize<Dictionary<string, JsonElement>>(Options)!;
+        _json = new(_file, Options, values => Merge(values));
     }
 
     public string FilePath => _file;
@@ -77,7 +99,7 @@ public sealed class SettingsStore
             }
         }
 
-        note = "数据目录都写不了，这次的改动只会留在内存里（关掉就丢）。";
+        note = "无法保存设置，退出后更改将丢失";
         return roaming;
     }
 
@@ -99,16 +121,30 @@ public sealed class SettingsStore
 
     public AppSettings Load()
     {
-        var settings = _json.Read();
+        var values = _json.Read();
         LastError = _json.LastError;
-        if (ReadError is null) return settings ?? new AppSettings();
+        NeedsWelcome = false;
+        if (ReadError is null)
+        {
+            var settings = values is null ? DistributionDefaults() : Merge(values);
+            // 旧用户没有此字段。新用户在自动探测路径引发保存后仍应看到引导。
+            settings.WelcomeCompleted ??= values is not null;
+            NeedsWelcome = settings.WelcomeCompleted == false;
+            return settings;
+        }
         // 设置不可读时，不按默认值注册协议或执行自动安装。
         return new AppSettings { NxmProtocolEnabled = false, NxmAutoInstall = false, NxmBringToFront = false };
     }
 
     public void Save(AppSettings settings)
     {
-        _json.Write(settings);
+        var overrides = new Dictionary<string, JsonElement>();
+        foreach (var field in JsonSerializer.SerializeToElement(settings, Options).EnumerateObject())
+        {
+            if (!_defaults.TryGetValue(field.Name, out var baseline) || !JsonElement.DeepEquals(field.Value, baseline))
+                overrides[field.Name] = field.Value;
+        }
+        _json.Write(overrides);
         LastError = _json.LastError;
     }
 

@@ -104,7 +104,8 @@ internal sealed class IntroDirector : IDisposable
                 HideHost();
                 if (!_cloaked) return;
             }
-            await host.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Loaded);
+            // 首次显示时让主窗先提交初始布局，再临时隐藏控件抓取开场分层。
+            await host.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Input);
             if (_disposed || _done.Task.IsCompleted || !host.IsLoaded) return;
             var scene=IntroScene.Capture(host);
             var overlay=_overlay;
@@ -180,8 +181,12 @@ internal sealed class IntroDirector : IDisposable
         if (GetForegroundWindow() == above) host.Activate();
         const uint behind = 0x0001 | 0x0002 | 0x0010 | 0x0200; // NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
         if (!SetWindowPos(handle,above,0,0,0,0,behind) || !Reveal()) return;
-        if (!overlay.Dispatcher.HasShutdownStarted)
-            overlay.Dispatcher.InvokeAsync(overlay.HostRevealed,DispatcherPriority.Render);
+        // 解除 DWM 隐藏不等于 WPF 已重画。等上面触发的整窗渲染提交，再允许动画层淡出。
+        host.Dispatcher.InvokeAsync(() =>
+        {
+            if (!_disposed && !_done.Task.IsCompleted && !overlay.Dispatcher.HasShutdownStarted)
+                overlay.Dispatcher.InvokeAsync(overlay.HostRevealed, DispatcherPriority.Render);
+        }, DispatcherPriority.Loaded);
     }
 
     private bool Reveal()
@@ -194,6 +199,15 @@ internal sealed class IntroDirector : IDisposable
             Attribute(handle,ForceDisableTransitions,false);
         }
         _cloaked=false;
+        if (handle != IntPtr.Zero && _main.IsVisible && _main.WindowState != WindowState.Minimized)
+        {
+            // 开场截图前后只改了几个区域的透明度。冷启动时若只补绘这些区域，
+            // 标题栏和导航外边距可能留空。正常交接与跳过都在此请求一次完整客户区重绘。
+            _main.InvalidateVisual();
+            if (_main.Content is UIElement root) root.InvalidateVisual();
+            const uint invalidate = 0x0001, updateNow = 0x0100;
+            RedrawWindow(handle, IntPtr.Zero, IntPtr.Zero, invalidate | updateNow);
+        }
         return handle!=IntPtr.Zero;
     }
 
@@ -247,6 +261,7 @@ internal sealed class IntroDirector : IDisposable
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(IntPtr monitor,ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int w,int h,uint flags);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
     private readonly record struct ScreenArea(NativeRect Screen,NativeRect Work)

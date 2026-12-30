@@ -45,6 +45,9 @@ public sealed class ScannedMod
     public bool HasIssue => Issues.Count > 0;
 }
 
+/// <summary>普通目录。只有确实没有文件和子目录时才算空。</summary>
+public sealed record ScannedFolder(string RelativePath, bool IsEmpty);
+
 /// <summary>一次扫描的完整结果。</summary>
 public sealed class ModScanResult
 {
@@ -53,6 +56,8 @@ public sealed class ModScanResult
     public required string ModsPath { get; init; }
 
     public required IReadOnlyList<ScannedMod> Mods { get; init; }
+
+    public IReadOnlyList<ScannedFolder> Folders { get; init; } = [];
 
     public int Count => Mods.Count;
 

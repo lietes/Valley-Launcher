@@ -22,6 +22,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
     private readonly List<Entry> _entries = [];
     private string _downloadDirectory;
     private bool _initialized;
+    private bool _queueLoaded;
     private bool _disposed;
     private int _active;
     public DownloadTarget? Target { get; set; }
@@ -101,6 +102,8 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             {
                 var state = job.State;
                 var error = job.Error;
+                var filePath = job.FilePath;
+                var bytesReceived = job.BytesReceived;
                 if (state is DownloadState.Waiting
                     or DownloadState.Resolving
                     or DownloadState.Downloading
@@ -111,11 +114,21 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
                     error = downloaded ? "上次安装中断，请检查后重新预览。" : "上次会话中断，可重试。";
                     repaired = true;
                 }
+                else if (state == DownloadState.Downloaded && (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)))
+                {
+                    state = DownloadState.Failed;
+                    error = "已下载的文件已移走或删除，请重试下载。";
+                    filePath = null;
+                    bytesReceived = 0;
+                    repaired = true;
+                }
 
                 _entries.Add(new Entry(job)
                 {
                     State = state,
-                    Error = error
+                    Error = error,
+                    FilePath = filePath,
+                    BytesReceived = bytesReceived
                 });
             }
 
@@ -123,6 +136,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             {
                 PersistLocked();
             }
+            _queueLoaded = true;
         }
 
         return Task.CompletedTask;
@@ -141,6 +155,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             entry.InstallContext = target?.Context;
             entry.TargetModsPath = target?.ModsPath;
             entry.ProfileId = target?.ProfileId;
+            entry.AllowAutoInstall = request.AllowAutoInstall ?? target?.AutoInstall ?? true;
             _entries.Add(entry);
             PersistLocked();
         }
@@ -172,6 +187,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             entry.State = DownloadState.Waiting;
             entry.Error = null;
             entry.CompletedAt = null;
+            entry.AllowAutoInstall = entry.Request.AllowAutoInstall ?? Target?.AutoInstall ?? entry.AllowAutoInstall;
             PersistLocked();
             changed = entry.Snapshot();
         }
@@ -215,6 +231,20 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
         {
             Raise(changed);
         }
+    }
+
+    public string? ResetIdleQueue()
+    {
+        lock (_sync)
+        {
+            if (!_queueLoaded || _disposed || _active != 0 || _entries.Any(e => e.Snapshot().IsActive))
+                return "请等待下载和安装结束";
+            if (PersistenceError != null) return PersistenceError;
+            if (!_store.Save([])) return PersistenceError = _store.LastError ?? "队列保存失败";
+            _entries.Clear();
+        }
+        JobsChanged?.Invoke(this, EventArgs.Empty);
+        return null;
     }
 
     public void Remove(Guid jobId)
@@ -274,6 +304,30 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
         Raise(entry.Snapshot());
     }
 
+    public void MarkFileMissing(Guid jobId, string? error = null)
+    {
+        Entry? entry;
+        lock (_sync)
+        {
+            entry = FindLocked(jobId);
+            if (entry is null || entry.State != DownloadState.Downloaded)
+            {
+                return;
+            }
+
+            entry.State = DownloadState.Failed;
+            entry.FilePath = null;
+            entry.BytesReceived = 0;
+            entry.Error = string.IsNullOrWhiteSpace(error)
+                ? "已下载的文件已移走或删除，请重试下载。"
+                : error;
+            entry.CompletedAt = DateTimeOffset.UtcNow;
+            PersistLocked();
+        }
+
+        Raise(entry.Snapshot());
+    }
+
     public void Dispose()
     {
         lock (_sync)
@@ -288,6 +342,8 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             {
                 entry.Cancellation?.Cancel();
             }
+
+            PersistLocked();
         }
     }
 
@@ -352,6 +408,13 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
                     break;
             }
         }
+        catch (OperationCanceledException) when (_disposed)
+        {
+            lock (_sync)
+            {
+                PersistLocked();
+            }
+        }
         catch (OperationCanceledException) when (!cts.IsCancellationRequested)
         {
             Finish(entry, DownloadState.Failed, "下载超时，可以重试。");
@@ -369,6 +432,13 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             else
             {
                 Finish(entry, DownloadState.Failed, ex.Message);
+            }
+        }
+        catch (Exception) when (_disposed)
+        {
+            lock (_sync)
+            {
+                PersistLocked();
             }
         }
         catch (Exception ex)
@@ -653,6 +723,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             InstallContext = job.InstallContext;
             TargetModsPath = job.TargetModsPath;
             ProfileId = job.ProfileId;
+            AllowAutoInstall = job.AllowAutoInstall;
             Request = new NexusDownloadRequest(
                 job.ModId,
                 job.FileId,
@@ -677,6 +748,7 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
         public Guid? InstallContext { get; set; }
         public string? TargetModsPath { get; set; }
         public string? ProfileId { get; set; }
+        public bool AllowAutoInstall { get; set; } = true;
 
         public NexusDownloadRequest Request { get; set; }
 
@@ -722,7 +794,8 @@ public sealed class DownloadQueue : IDownloadQueue, IDisposable
             TargetModsPath = TargetModsPath,
             ProfileId = ProfileId,
             ExpectedUniqueId = Request.ExpectedUniqueId,
-            RequiresFileConfirmation = Request.RequiresFileConfirmation
+            RequiresFileConfirmation = Request.RequiresFileConfirmation,
+            AllowAutoInstall = AllowAutoInstall
         };
     }
 }

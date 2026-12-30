@@ -1,0 +1,15 @@
+<UserControl x:Class="ValleyLauncher.App.Views.SavesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:ValleyLauncher.App.Behaviors"
+             AutomationProperties.Name="存档">
+  <Grid>
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,48"
+                behaviors:Motion.Reveal="True">
+      <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="38"
+                 Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center" />
+      <TextBlock Text="存档管理暂未开放" Style="{StaticResource SectionTitle}" Margin="0,16,0,0"
+                 Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+    </StackPanel>
+  </Grid>
+</UserControl>

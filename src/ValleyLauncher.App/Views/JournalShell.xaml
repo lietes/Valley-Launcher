@@ -8,7 +8,7 @@
              FontFamily="{DynamicResource AppFontFamily}">
   <UserControl.Resources>
     <DataTemplate DataType="{x:Type vm:HomePageViewModel}"><views:JournalHomeView /></DataTemplate>
-    <DataTemplate DataType="{x:Type vm:ModsPageViewModel}"><views:ModsView /></DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ManagementPageViewModel}"><views:ManagementView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:SettingsPageViewModel}"><views:JournalSettingsView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:TasksPageViewModel}"><views:JournalTasksView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:DiscoverPageViewModel}"><views:JournalDiscoverView /></DataTemplate>
@@ -55,7 +55,7 @@
       <Image x:Name="IntroStar" Source="/ValleyLauncher.App;component/Assets/stardrop.png" Width="16" Height="16"
              VerticalAlignment="Center" IsHitTestVisible="False"
              RenderOptions.BitmapScalingMode="NearestNeighbor" />
-      <TextBlock x:Name="IntroTitle" Text="VALLEY LAUNCHER" FontSize="10" FontWeight="SemiBold" Margin="8,0,0,0"
+      <TextBlock x:Name="IntroTitle" Text="VALLEYKIT" FontSize="10" FontWeight="Medium" Margin="8,0,0,0"
                  VerticalAlignment="Center" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
     </StackPanel>
     <Grid Grid.Column="1" Background="{DynamicResource SurfaceBrush}">
@@ -85,7 +85,7 @@
                    Source="/ValleyLauncher.App;component/Assets/chicken-walk-0.png"
                    RenderOptions.BitmapScalingMode="NearestNeighbor" />
           </Border>
-          <TextBlock Grid.Column="1" Text="山谷手册" FontSize="22" FontWeight="SemiBold"
+          <TextBlock Grid.Column="1" Text="ValleyKit" FontSize="22" FontWeight="Medium"
                      VerticalAlignment="Center" Foreground="{DynamicResource OnFrameBrush}" />
         </Grid>
 
@@ -96,7 +96,7 @@
           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel>
               <TextBlock Text="当前方案" FontSize="11" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
-              <TextBlock Text="{Binding ProfileLabel}" ToolTip="{Binding ProfileLabel}" FontSize="15" FontWeight="SemiBold"
+              <TextBlock Text="{Binding ProfileLabel}" ToolTip="{Binding ProfileLabel}" FontSize="15" FontWeight="Medium"
                          Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <TextBlock x:Name="PlanChevron" Grid.Column="1" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
@@ -127,8 +127,7 @@
       <ListBox Grid.Row="1" Margin="0,18,0,0" ItemsSource="{Binding SettingsPages}" SelectedItem="{Binding SettingsSelection,Mode=TwoWay}" Style="{StaticResource NavList}" ItemTemplate="{StaticResource NavigationItem}" />
       <StackPanel Grid.Row="2" Margin="16,22,10,0">
         <Border Height="1" Background="{DynamicResource OnFrameLineBrush}" Margin="0,0,0,16" />
-        <TextBlock Text="{Binding SettingsPage.SmapiStatusText}" FontSize="11" Foreground="{DynamicResource OnFrameSecondaryBrush}" />
-        <TextBlock Text="Valley Launcher  /  0.1" FontSize="10" Margin="0,5,0,0" Foreground="{DynamicResource OnFrameTertiaryBrush}" />
+        <TextBlock Text="ValleyKit  /  0.2" FontSize="10" Foreground="{DynamicResource OnFrameTertiaryBrush}" />
       </StackPanel>
     </behaviors:NavigationPanel>
 

@@ -22,8 +22,20 @@ public sealed class AppSettings
     /// </summary>
     public bool ClassicSidebar { get; set; }
 
+    public bool ModFolderView { get; set; }
+    public bool FoldSingleModFolders { get; set; }
+
     /// <summary>允许本窗口使用动画与性能调试工具。实时采样按需开启，不跨会话保留。</summary>
     public bool DebugMode { get; set; }
+
+    public bool InstallNoticeAccepted { get; set; }
+    public bool? WelcomeCompleted { get; set; }
+
+    /// <summary>
+    /// 实验性功能：未安装模组在发现页查看详情时，额外尝试从 Nexus 前置备注文本中解析最低版本要求（默认关闭）。
+    /// 已安装模组始终读取本地 manifest.json 的结构化依赖版本，不受此开关影响。
+    /// </summary>
+    public bool ExperimentalParseRequirementNotes { get; set; }
 
     public const IntroStyle DefaultStartupIntro = IntroStyle.Circle;
     private IntroStyle? _startupIntro;

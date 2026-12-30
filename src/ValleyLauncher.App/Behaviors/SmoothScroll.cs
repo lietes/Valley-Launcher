@@ -43,6 +43,10 @@ public static class SmoothScroll
     /// <summary>内层滚动区（如模组说明）刚滚到顶/底后的短暂闸门，防止余量直接拽动外层页面。</summary>
     private const double NestedBoundaryGateSeconds = 0.45;
 
+    /// <summary>外层起滚会话锁定时长：首次滚轮落在内层滚动框外时，即使内层滑到鼠标下方也不会中途抢滚。</summary>
+    private const double OuterWheelLockSeconds = 0.75;
+    private const double OuterWheelUnlockMoveDip = 10.0;
+
     /// <summary>点击滚动条空白处翻一屏的比例，留一点重叠方便接着读。</summary>
     private const double PageFraction = 0.9;
 
@@ -301,6 +305,9 @@ public static class SmoothScroll
         private TimeSpan _lastRenderTime;
         private TimeSpan _lastTick;
         private TimeSpan _lastActiveAt;
+        private TimeSpan _outerWheelLockUntil;
+        private Point _outerWheelLockPos;
+        private bool _outerWheelLocked;
         private bool _ticking;
 
         internal bool IsRecentlyActive => _ticking ||
@@ -326,6 +333,7 @@ public static class SmoothScroll
             _viewer.PreviewMouseDown -= OnMouseDown;
             _viewer.ScrollChanged -= OnScrollChanged;
             _viewer.Unloaded -= OnUnloaded;
+            _outerWheelLocked = false;
             Sync();
         }
 
@@ -376,14 +384,51 @@ public static class SmoothScroll
 
         private void OnWheel(object sender, MouseWheelEventArgs e)
         {
-            if (!Motion.Enabled || e.Delta == 0)
+            if (e.Delta == 0)
             {
                 return;
             }
 
-            // 指针位于内层可滚动区域（例如详情页的说明框）时，让内层先滚；
+            var nested = FindScrollableNested(e.OriginalSource as DependencyObject);
+            var now = Clock.Elapsed;
+            if (nested is null)
+            {
+                // 滚轮发起位置不在内层可滚动框内：锁定由外层持续接管，内层滑入鼠标下方时不切入内层。
+                _outerWheelLocked = true;
+                _outerWheelLockUntil = now + TimeSpan.FromSeconds(OuterWheelLockSeconds);
+                _outerWheelLockPos = e.GetPosition(_viewer);
+            }
+            else if (_outerWheelLocked)
+            {
+                var pos = e.GetPosition(_viewer);
+                var movedSignificantly =
+                    Math.Abs(pos.X - _outerWheelLockPos.X) >= OuterWheelUnlockMoveDip ||
+                    Math.Abs(pos.Y - _outerWheelLockPos.Y) >= OuterWheelUnlockMoveDip;
+
+                if (_ticking || (!movedSignificantly && now <= _outerWheelLockUntil))
+                {
+                    _outerWheelLockUntil = now + TimeSpan.FromSeconds(OuterWheelLockSeconds);
+                }
+                else
+                {
+                    _outerWheelLocked = false;
+                }
+            }
+
+            if (!Motion.Enabled)
+            {
+                if (nested is not null && _outerWheelLocked && _viewer.ScrollableHeight > 0)
+                {
+                    var step = -(e.Delta / 120.0) * PixelsPerNotch;
+                    _viewer.ScrollToVerticalOffset(Math.Clamp(_viewer.VerticalOffset + step, 0, _viewer.ScrollableHeight));
+                    e.Handled = true;
+                }
+                return;
+            }
+
+            // 指针位于内层可滚动区域（例如详情页的说明框），且不是由外层起滚滑入时，才让内层先滚；
             // 内层到顶/到底并在 0.45s 闸门过期后再交给外层。
-            if (HasScrollableNested(e.OriginalSource as DependencyObject, e.Delta))
+            if (!_outerWheelLocked && HasScrollableNested(e.OriginalSource as DependencyObject, e.Delta))
             {
                 return;
             }
@@ -449,6 +494,19 @@ public static class SmoothScroll
             e.Handled = true;
         }
 
+        private ScrollViewer? FindScrollableNested(DependencyObject? source)
+        {
+            for (var d = source; d is not null && !ReferenceEquals(d, _viewer); d = GetTreeParent(d))
+            {
+                if (d is ScrollViewer nested && nested.ScrollableHeight > 0.5)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
+        }
+
         private bool HasScrollableNested(DependencyObject? source, int delta)
         {
             for (var d = source; d is not null && !ReferenceEquals(d, _viewer); d = GetTreeParent(d))
@@ -506,7 +564,11 @@ public static class SmoothScroll
             return false;
         }
 
-        private void OnMouseDown(object sender, MouseButtonEventArgs e) => Sync();
+        private void OnMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            _outerWheelLocked = false;
+            Sync();
+        }
 
         private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
         {
@@ -523,7 +585,11 @@ public static class SmoothScroll
             Sync();
         }
 
-        private void OnUnloaded(object sender, RoutedEventArgs e) => Sync();
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            _outerWheelLocked = false;
+            Sync();
+        }
 
         private void StartTicking()
         {

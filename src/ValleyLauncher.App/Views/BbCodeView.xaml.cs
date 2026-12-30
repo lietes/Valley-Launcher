@@ -29,6 +29,12 @@ public partial class BbCodeView : UserControl
         typeof(BbCodeView),
         new PropertyMetadata(null, OnImageCacheChanged));
 
+    public static readonly DependencyProperty ImageMaxWidthProperty = DependencyProperty.Register(
+        nameof(ImageMaxWidth),
+        typeof(double),
+        typeof(BbCodeView),
+        new PropertyMetadata(640.0));
+
     private static void OnImageCacheChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is BbCodeView view && e.OldValue is null && e.NewValue is not null && view.Blocks is not null)
@@ -57,6 +63,14 @@ public partial class BbCodeView : UserControl
         get => (IImageCache?)GetValue(ImageCacheProperty);
         set => SetValue(ImageCacheProperty, value);
     }
+
+    public double ImageMaxWidth
+    {
+        get => (double)GetValue(ImageMaxWidthProperty);
+        set => SetValue(ImageMaxWidthProperty, value);
+    }
+
+    public void ScrollToTop() => DescriptionScroll.ScrollToTop();
 
     private void CancelImages()
     {
@@ -168,7 +182,7 @@ public partial class BbCodeView : UserControl
                     target.Add(new LineBreak());
                     break;
                 case BbcBold bold:
-                    AppendInlines(WrapRun(target, new Bold()), bold.Children, insideLink);
+                    AppendInlines(WrapRun(target, new Span { FontWeight = FontWeights.Medium }), bold.Children, insideLink);
                     break;
                 case BbcItalic italic:
                     AppendInlines(WrapRun(target, new Italic()), italic.Children, insideLink);
@@ -352,11 +366,15 @@ public partial class BbCodeView : UserControl
             return null;
         }
 
+        var maxWidth = Math.Clamp(ImageMaxWidth, 320, 1024);
+        var maxHeight = maxWidth > 680 ? 480 : 360;
+        var decodeWidth = (int)Math.Round(maxWidth);
+
         // 加载成功前先折叠不占位，彻底避免慢图或死链先撑出 200~360px 空白再突然塌缩。
         var image = new Image
         {
-            MaxWidth = 640,
-            MaxHeight = 360,
+            MaxWidth = maxWidth,
+            MaxHeight = maxHeight,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 4, 0, 10),
@@ -368,7 +386,7 @@ public partial class BbCodeView : UserControl
         if (ImageCache is { } cache)
         {
             var token = _imageCts?.Token ?? CancellationToken.None;
-            _ = LoadCachedImageAsync(image, cache, uri.AbsoluteUri, token);
+            _ = LoadCachedImageAsync(image, cache, uri.AbsoluteUri, decodeWidth, token);
             return image;
         }
 
@@ -377,7 +395,7 @@ public partial class BbCodeView : UserControl
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.UriSource = uri;
-            bitmap.DecodePixelWidth = 640;
+            bitmap.DecodePixelWidth = decodeWidth;
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.CreateOptions = BitmapCreateOptions.DelayCreation;
             bitmap.EndInit();
@@ -406,12 +424,12 @@ public partial class BbCodeView : UserControl
         return image;
     }
 
-    private static async Task LoadCachedImageAsync(Image image, IImageCache cache, string url, CancellationToken token)
+    private static async Task LoadCachedImageAsync(Image image, IImageCache cache, string url, int decodeWidth, CancellationToken token)
     {
         try
         {
             var bytes = await cache.GetAsync(url, token);
-            var source = await ImageHelper.DecodeAsync(bytes, 640, token);
+            var source = await ImageHelper.DecodeAsync(bytes, decodeWidth, token);
             if (token.IsCancellationRequested || source is null) return;
             image.Source = source;
             image.Visibility = Visibility.Visible;

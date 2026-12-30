@@ -11,6 +11,10 @@ public sealed class ModRowViewModel : ObservableObject
     private readonly Func<ModRowViewModel, bool, bool> _toggle;
     private bool _isSelected;
     private bool _isEnabled;
+    private bool _showDirectory;
+    private System.Windows.Thickness _indent = new(0, 0, 12, 0);
+    private string? _latestRemoteVersion;
+    private bool _hasUpdate;
 
     public ModRowViewModel(ScannedMod mod, Func<ModRowViewModel, bool, bool> toggle)
     {
@@ -44,14 +48,60 @@ public sealed class ModRowViewModel : ObservableObject
             Raise(nameof(IsEnabled));
         }
         var issuesChanged = !old.Issues.SequenceEqual(next.Issues);
-        if (changed || issuesChanged)
+        var updateChanged = RecomputeHasUpdate();
+        if (issuesChanged || updateChanged)
         {
+            Raise(nameof(HasUpdate));
             Raise(nameof(StatusText));
             Raise(nameof(StatusKind));
         }
-        if (issuesChanged || old.RelativePath != next.RelativePath || old.UniqueId != next.UniqueId)
+        if (issuesChanged || updateChanged || old.RelativePath != next.RelativePath || old.UniqueId != next.UniqueId)
             Raise(nameof(ToolTipText));
         Raise(nameof(Mod));
+    }
+
+    public bool HasUpdate => _hasUpdate;
+
+    public string? LatestRemoteVersion => _latestRemoteVersion;
+
+    internal void SetRemoteVersion(string? remoteVersion)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(remoteVersion) ? null : remoteVersion.Trim();
+        var versionChanged = !string.Equals(_latestRemoteVersion, trimmed, StringComparison.Ordinal);
+        _latestRemoteVersion = trimmed;
+        var updateChanged = RecomputeHasUpdate();
+        if (versionChanged)
+        {
+            Raise(nameof(LatestRemoteVersion));
+        }
+
+        if (updateChanged)
+        {
+            Raise(nameof(HasUpdate));
+            Raise(nameof(StatusText));
+            Raise(nameof(StatusKind));
+            Raise(nameof(ToolTipText));
+        }
+        else if (versionChanged && _hasUpdate)
+        {
+            Raise(nameof(ToolTipText));
+        }
+    }
+
+    private bool RecomputeHasUpdate()
+    {
+        var nextHasUpdate = Mod.Manifest is not null
+            && !Mod.Issues.Any(i => i.Kind is ModIssueKind.BrokenManifest or ModIssueKind.DuplicateUniqueId)
+            && Mod.ParsedVersion is { } localVer
+            && ModDetailViewModel.TryParseVersion(_latestRemoteVersion) is { } remoteVer
+            && remoteVer > localVer;
+        if (_hasUpdate == nextHasUpdate)
+        {
+            return false;
+        }
+
+        _hasUpdate = nextHasUpdate;
+        return true;
     }
 
     public string Name => Mod.DisplayName;
@@ -61,6 +111,29 @@ public sealed class ModRowViewModel : ObservableObject
     public string Author => Mod.Author;
 
     public string RelativePath => Mod.RelativePath;
+
+    public System.Windows.Thickness Indent
+    {
+        get => _indent;
+        internal set
+        {
+            if (Set(ref _indent, value))
+            {
+                Raise(nameof(HasGuideLine));
+                Raise(nameof(GuideMargin));
+            }
+        }
+    }
+
+    public bool HasGuideLine => _indent.Left > 0;
+
+    public System.Windows.Thickness GuideMargin => new(Math.Max(0, _indent.Left - 11), 0, 0, 0);
+
+    public bool ShowDirectory
+    {
+        get => _showDirectory;
+        internal set => Set(ref _showDirectory, value);
+    }
 
     public bool IsDisabled => Mod.IsDisabled;
 
@@ -93,46 +166,37 @@ public sealed class ModRowViewModel : ObservableObject
         }
     }
 
-    /// <summary>有问题时优先显示问题的短标签（文件损坏 / 缺少前置 / …）。</summary>
-    public string StatusText
-    {
-        get
-        {
-            if (Mod.Issues.Count > 0)
-            {
-                return Mod.Issues[0].ShortLabel;
-            }
+    public string StatusText => Mod.Issues.Count > 0 ? Mod.Issues[0].ShortLabel
+        : _hasUpdate ? "可更新"
+        : "—";
 
-            return _isEnabled ? "已启用" : "已禁用";
-        }
-    }
+    public string StatusKind => Mod.Issues.Count > 0
+        ? (Mod.Issues.Any(i => i.Severity == ModIssueSeverity.Error) ? "error" : "warn")
+        : _hasUpdate ? "update" : "muted";
 
-    /// <summary>XAML 里用 DataTrigger 匹配：error / warn / muted / ok。</summary>
-    public string StatusKind
-    {
-        get
-        {
-            if (Mod.Issues.Count > 0)
-            {
-                return Mod.Issues.Any(i => i.Severity == ModIssueSeverity.Error) ? "error" : "warn";
-            }
-
-            return _isEnabled ? "ok" : "muted";
-        }
-    }
-
-    /// <summary>悬浮提示：把所有问题拼成多行，方便不点进详情也能看清。</summary>
+    /// <summary>悬浮提示：把所有问题与更新状态拼成多行，方便不点进详情也能看清。</summary>
     public string ToolTipText
     {
         get
         {
-            if (Mod.Issues.Count == 0)
+            var details = new List<string>(Mod.Issues.Count + 1);
+            foreach (var issue in Mod.Issues)
+            {
+                details.Add("· " + issue.Message);
+            }
+
+            if (_hasUpdate && !string.IsNullOrWhiteSpace(_latestRemoteVersion))
+            {
+                var target = ModDetailViewModel.VersionLabel(_latestRemoteVersion);
+                details.Add($"· 可更新至 {target}（当前 {Version}，点右侧信息图标可前往更新）");
+            }
+
+            if (details.Count == 0)
             {
                 return $"{Mod.UniqueId}\n{Mod.RelativePath}";
             }
 
-            var lines = Mod.Issues.Select(i => "· " + i.Message);
-            return $"{Mod.UniqueId}\n{Mod.RelativePath}\n\n" + string.Join("\n", lines);
+            return $"{Mod.UniqueId}\n{Mod.RelativePath}\n\n" + string.Join("\n", details);
         }
     }
 }

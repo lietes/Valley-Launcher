@@ -174,7 +174,7 @@ public sealed class MissingModRowViewModel : ObservableObject
     {
         if (nexusModId is not > 0)
         {
-            return "未记录 Nexus 来源 · 可前往发现页搜索，或将 .zip 直接拖入窗口安装";
+            return "未记录 Nexus 来源";
         }
 
         var parts = new List<string>(3) { $"Nexus #{nexusModId}" };

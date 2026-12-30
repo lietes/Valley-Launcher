@@ -110,8 +110,8 @@ public sealed class NxmProtocolRegistry
             return new NxmRegistryChange(
                 true,
                 previous is null
-                    ? "已把 nxm:// 链接关联到 Valley Launcher。"
-                    : "已把 nxm:// 链接关联到 Valley Launcher（原处理程序已记录，可在关闭时恢复）。",
+                    ? "已把 nxm:// 链接关联到 ValleyKit。"
+                    : "已把 nxm:// 链接关联到 ValleyKit（原处理程序已记录，可在关闭时恢复）。",
                 previous);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
@@ -141,7 +141,7 @@ public sealed class NxmProtocolRegistry
                 {
                     return NxmRegistryChange.Fail(
                         "当前 nxm:// 关联由其它程序持有（" + (string.IsNullOrWhiteSpace(current) ? "未知" : current) +
-                        "），Valley Launcher 不会改动它。");
+                        "），ValleyKit 不会改动它。");
                 }
             }
 
@@ -156,12 +156,12 @@ public sealed class NxmProtocolRegistry
 
                 command.SetValue(null, previousCommand);
                 NotifyShell();
-                return new NxmRegistryChange(true, "已恢复原有的 nxm:// 处理程序。");
+                return new NxmRegistryChange(true, "已恢复原有的 nxm:// 处理程序。", previousCommand);
             }
 
             Registry.CurrentUser.DeleteSubKeyTree(_rootKey, throwOnMissingSubKey: false);
             NotifyShell();
-            return new NxmRegistryChange(true, "已移除 Valley Launcher 的 nxm:// 关联。");
+            return new NxmRegistryChange(true, "已移除 ValleyKit 的 nxm:// 关联。");
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {

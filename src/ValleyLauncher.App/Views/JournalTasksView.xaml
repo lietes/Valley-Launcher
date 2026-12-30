@@ -17,25 +17,24 @@
   <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Border Margin="{DynamicResource PagePadding}" MaxWidth="{DynamicResource PageMaxWidth}">
       <StackPanel>
-        <DockPanel>
+        <DockPanel Margin="0,0,0,14">
           <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}"
                   Width="30" Height="30" FontSize="14" behaviors:Motion.SpinOnClick="True"
                   ToolTip="刷新记录" AutomationProperties.Name="刷新记录"
                   Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
           <TextBlock Text="任务记录" Style="{StaticResource PageTitle}" />
         </DockPanel>
-        <TextBlock Text="回看模组安装和游戏启动的记录。" Style="{StaticResource PageSubtitle}" />
         <views:DownloadQueueCard />
-        <Border Style="{StaticResource Card}" Margin="0,28,0,0">
-          <StackPanel><TextBlock Text="模组安装" Style="{StaticResource SectionTitle}" /><TextBlock Text="更新备份与已有安装记录。" Style="{StaticResource Secondary}" Margin="0,6,0,14" />
+        <Border Style="{StaticResource Card}" Margin="0,24,0,0">
+          <StackPanel><TextBlock Text="模组安装" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
             <ItemsControl ItemsSource="{Binding Installs}" ItemTemplate="{StaticResource HistoryRow}" />
-            <TextBlock Text="还没有安装记录。" Style="{StaticResource Muted}" Margin="0,20,0,10" Visibility="{Binding HasInstalls,Converter={StaticResource InverseBoolToVisibility}}" />
+            <TextBlock Text="暂无安装记录" Style="{StaticResource Muted}" Margin="0,10,0,6" Visibility="{Binding HasInstalls,Converter={StaticResource InverseBoolToVisibility}}" />
           </StackPanel>
         </Border>
         <Border Style="{StaticResource Card}" Margin="0,20,0,0">
-          <StackPanel><TextBlock Text="游戏启动" Style="{StaticResource SectionTitle}" /><TextBlock Text="启动尝试和结果。" Style="{StaticResource Secondary}" Margin="0,6,0,14" />
+          <StackPanel><TextBlock Text="游戏启动" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
             <ItemsControl ItemsSource="{Binding Launches}" ItemTemplate="{StaticResource HistoryRow}" />
-            <TextBlock Text="还没有启动记录。" Style="{StaticResource Muted}" Margin="0,20,0,10" Visibility="{Binding HasLaunches,Converter={StaticResource InverseBoolToVisibility}}" />
+            <TextBlock Text="暂无启动记录" Style="{StaticResource Muted}" Margin="0,10,0,6" Visibility="{Binding HasLaunches,Converter={StaticResource InverseBoolToVisibility}}" />
           </StackPanel>
         </Border>
       </StackPanel>

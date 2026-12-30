@@ -10,14 +10,13 @@
   <ScrollViewer behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="34,26,34,30" MaxWidth="1020" HorizontalAlignment="Stretch">
 
-      <DockPanel LastChildFill="False">
+      <DockPanel LastChildFill="False" Margin="0,0,0,14">
         <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Style="{StaticResource PageTitle}" />
         <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource IconButton}"
                 Width="30" Height="30" FontSize="14" behaviors:Motion.SpinOnClick="True"
                 ToolTip="刷新记录" AutomationProperties.Name="刷新记录"
                 Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
       </DockPanel>
-      <TextBlock Style="{StaticResource PageSubtitle}" Text="{Binding Subtitle}" />
 
       <!-- 下载队列 -->
       <views:DownloadQueueCard />
@@ -26,8 +25,6 @@
       <Border Style="{StaticResource Card}" Margin="0,20,0,0">
         <StackPanel>
           <TextBlock Text="模组安装" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
-                     Text="更新备份与已有安装记录。" />
 
           <ItemsControl ItemsSource="{Binding Installs}" Margin="0,10,0,0">
             <ItemsControl.ItemTemplate>
@@ -57,8 +54,6 @@
       <Border Style="{StaticResource Card}" Margin="0,16,0,0">
         <StackPanel>
           <TextBlock Text="游戏启动" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0"
-                     Text="启动尝试和结果。" />
 
           <ItemsControl ItemsSource="{Binding Launches}" Margin="0,10,0,0">
             <ItemsControl.ItemTemplate>

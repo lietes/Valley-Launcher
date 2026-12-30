@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using ValleyLauncher.App.Behaviors;
 
 namespace ValleyLauncher.App.Views;
 
@@ -11,6 +12,7 @@ internal partial class DiagnosticWindow : Window
         InitializeComponent();
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24);
         Summary.Text = report;
+        Loaded += (_, _) => Motion.EnterDialog(RootPanel);
     }
 
     private void Copy(object sender, RoutedEventArgs e)
@@ -24,6 +26,7 @@ internal partial class DiagnosticWindow : Window
         {
             CopyStatus.Text = "剪贴板正忙，请重试或手动选择文本。";
         }
+        Motion.RevealElement(CopyStatus, fromY: 4, ms: 165);
     }
 
     private void OnDialogKeyDown(object sender, KeyEventArgs e)

@@ -21,6 +21,8 @@ public sealed partial class SettingsPageViewModel
 
     internal event Action? FocusNexusRequested;
 
+    internal event Action? AutoInstallChanged;
+
     internal bool PendingFocusNexus { get; private set; }
 
     public void RequestFocusNexus()
@@ -51,6 +53,7 @@ public sealed partial class SettingsPageViewModel
     public void OnNavigatedTo()
     {
         Raise(nameof(StartupIntroHint));
+        Raise(nameof(HasStartupIntroHint));
         PreviewIntroCommand.RaiseCanExecuteChanged();
         UpdateNexusState();
         UpdateNxmState();
@@ -156,20 +159,20 @@ public sealed partial class SettingsPageViewModel
 
     public bool NexusNotConnected => _connection?.State is null or NexusConnectionState.NotConnected;
 
+    public bool CanDisconnectNexus => !NexusNotConnected;
+
     public string NexusStateText => _connection?.State switch
     {
-        NexusConnectionState.Connected => $"已连接：{_connection.User?.Name ?? "Nexus 用户"}" + (_connection.User?.IsPremium == true ? "（Premium）" : "（免费账户）"),
-        NexusConnectionState.Invalid => "保存的 API Key 已失效，请重新连接。",
-        _ => "未连接。浏览公开列表不需要账户；下载文件需要连接。"
+        NexusConnectionState.Connected => _connection.User?.Name ?? "Nexus 用户",
+        NexusConnectionState.Invalid => "API Key 已失效，请重新连接",
+        _ => "未连接"
     };
 
-    public string NexusCapabilityText => _connection?.State switch
+    public string NexusAccountTier => _connection?.User?.IsPremium switch
     {
-        NexusConnectionState.Connected when _connection.User?.IsPremium == true =>
-            "Premium 账户：选中文件后可以直接下载并加入队列。",
-        NexusConnectionState.Connected =>
-            "免费账户：请在 Nexus 网页上点「Mod Manager 下载」，让 nxm 链接把授权带回本程序。",
-        _ => "连接后可以读取你的账户名和会员状态；API Key 只保存在本机，用 Windows DPAPI 加密。"
+        true => "Premium",
+        false => "免费",
+        null => string.Empty
     };
 
     public string NexusRateLimitText
@@ -187,6 +190,8 @@ public sealed partial class SettingsPageViewModel
 
     public bool HasNexusRateLimit => NexusRateLimitText.Length > 0;
 
+    private string _displayNexusMessage = string.Empty;
+
     public string? NexusMessage
     {
         get => _nexusMessage;
@@ -194,10 +199,17 @@ public sealed partial class SettingsPageViewModel
         {
             if (Set(ref _nexusMessage, value))
             {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    _displayNexusMessage = value;
+                    Raise(nameof(DisplayNexusMessage));
+                }
                 Raise(nameof(HasNexusMessage));
             }
         }
     }
+
+    public string DisplayNexusMessage => _displayNexusMessage;
 
     public bool HasNexusMessage => !string.IsNullOrWhiteSpace(_nexusMessage);
 
@@ -253,9 +265,7 @@ public sealed partial class SettingsPageViewModel
                 _apiKeyInput = ApiKeyMask;
                 Raise(nameof(ApiKeyInput));
                 Raise(nameof(IsApiKeyMasked));
-                NexusMessage = $"连接成功：{result.User?.Name}" + (result.User?.IsPremium == true
-                    ? "（Premium，可直接下载）"
-                    : "（免费账户，下载请走 Nexus 网页）");
+                NexusMessage = null;
                 NexusMessageIsError = false;
                 UpdateNexusState();
             }
@@ -264,6 +274,16 @@ public sealed partial class SettingsPageViewModel
                 NexusMessage = result.Error ?? "连接失败，请检查 API Key。";
                 NexusMessageIsError = true;
             }
+        }
+        catch (OperationCanceledException)
+        {
+            NexusMessage = "连接已取消或超时，请稍后重试。";
+            NexusMessageIsError = true;
+        }
+        catch (Exception ex)
+        {
+            NexusMessage = "连接 Nexus 失败：" + ex.Message;
+            NexusMessageIsError = true;
         }
         finally
         {
@@ -288,7 +308,7 @@ public sealed partial class SettingsPageViewModel
             _apiKeyInput = string.Empty;
             Raise(nameof(ApiKeyInput));
             Raise(nameof(IsApiKeyMasked));
-            NexusMessage = "已断开连接，本机保存的 API Key 已删除。";
+            NexusMessage = "已删除本机保存的 API Key";
             NexusMessageIsError = false;
             UpdateNexusState();
         }
@@ -303,8 +323,9 @@ public sealed partial class SettingsPageViewModel
         Raise(nameof(NexusConnected));
         Raise(nameof(NexusInvalid));
         Raise(nameof(NexusNotConnected));
+        Raise(nameof(CanDisconnectNexus));
         Raise(nameof(NexusStateText));
-        Raise(nameof(NexusCapabilityText));
+        Raise(nameof(NexusAccountTier));
         Raise(nameof(NexusRateLimitText));
         Raise(nameof(HasNexusRateLimit));
         Raise(nameof(CanEditConnection));
@@ -374,6 +395,7 @@ public sealed partial class SettingsPageViewModel
             _settings.NxmAutoInstall = value;
             _persist();
             Raise(nameof(NxmAutoInstall));
+            AutoInstallChanged?.Invoke();
         }
     }
 
@@ -406,7 +428,7 @@ public sealed partial class SettingsPageViewModel
             var status = _nexus.Registry.GetStatus(ExecutablePath());
             if (status.RegisteredToSelf)
             {
-                return "当前由 Valley Launcher 处理 nxm 链接。";
+                return "当前由 ValleyKit 处理 nxm 链接。";
             }
 
             if (status.KeyExists && !string.IsNullOrWhiteSpace(status.CurrentCommand))
@@ -422,6 +444,8 @@ public sealed partial class SettingsPageViewModel
         ? "关闭时会恢复注册前的处理程序；如果注册被其它程序占用，本程序不会覆盖。"
         : "默认开启。浏览器点「Mod Manager 下载」会交给本程序；关闭可恢复原处理程序。";
 
+    private string _displayNxmMessage = string.Empty;
+
     public string? NxmMessage
     {
         get => _nxmMessage;
@@ -429,10 +453,17 @@ public sealed partial class SettingsPageViewModel
         {
             if (Set(ref _nxmMessage, value))
             {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    _displayNxmMessage = value;
+                    Raise(nameof(DisplayNxmMessage));
+                }
                 Raise(nameof(HasNxmMessage));
             }
         }
     }
+
+    public string DisplayNxmMessage => _displayNxmMessage;
 
     public bool HasNxmMessage => !string.IsNullOrWhiteSpace(_nxmMessage);
 
@@ -529,6 +560,16 @@ public sealed partial class SettingsPageViewModel
         var change = _nexus.Registry.Disable(_settings.NxmPreviousHandlerCommand, exe);
         if (!change.Success)
         {
+            var status = _nexus.Registry.GetStatus(exe);
+            if (status.KeyExists && !status.RegisteredToSelf)
+            {
+                _settings.NxmProtocolEnabled = false;
+                _settings.NxmPreviousHandlerCommand = null;
+                _persist();
+                NxmMessage = "已关闭本程序的 nxm 接管设置（当前系统关联由其它程序持有，未作改动）。";
+                return;
+            }
+
             NxmMessage = change.Message;
             Raise(nameof(NxmProtocolEnabled));
             return;

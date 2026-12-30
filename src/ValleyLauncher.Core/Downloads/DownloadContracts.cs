@@ -15,7 +15,7 @@ public enum DownloadState
     Expired
 }
 
-public sealed record DownloadTarget(Guid Context, string? ModsPath, string? ProfileId = null);
+public sealed record DownloadTarget(Guid Context, string? ModsPath, string? ProfileId = null, bool AutoInstall = true);
 
 public sealed record NexusDownloadRequest(
     long ModId,
@@ -32,6 +32,7 @@ public sealed record NexusDownloadRequest(
     public DownloadTarget? Target { get; init; }
     public string? ExpectedUniqueId { get; init; }
     public bool RequiresFileConfirmation { get; init; }
+    public bool? AllowAutoInstall { get; init; }
 
     public bool HasNxmTicket =>
         !string.IsNullOrWhiteSpace(NxmKey) && NxmExpires is > 0;
@@ -104,6 +105,7 @@ public sealed record DownloadJob(
     public string? ProfileId { get; init; }
     public string? ExpectedUniqueId { get; init; }
     public bool RequiresFileConfirmation { get; init; }
+    public bool AllowAutoInstall { get; init; } = true;
 
     public int ProgressPercent => ExpectedBytes > 0
         ? (int)Math.Clamp(BytesReceived * 100L / ExpectedBytes, 0, 100)
@@ -178,4 +180,7 @@ public interface IDownloadQueue
 
     /// <summary>Called by the install hand-off; downloading success is not install success.</summary>
     void MarkInstalled(Guid jobId, bool success, string? error);
+
+    /// <summary>Marks a downloaded job as failed when its archive file is missing on disk so it can be retried.</summary>
+    void MarkFileMissing(Guid jobId, string? error = null) { }
 }

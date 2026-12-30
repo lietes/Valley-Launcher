@@ -1,0 +1,14 @@
+{
+  "layout": "Journal",
+  "palette": "Autumn",
+  "theme": "Light",
+  "background": "Solid",
+  "startupIntro": "Circle",
+  "classicSidebar": false,
+  "modFolderView": false,
+  "foldSingleModFolders": false,
+  "experimentalParseRequirementNotes": false,
+  "nxmProtocolEnabled": true,
+  "nxmAutoInstall": true,
+  "nxmBringToFront": true
+}

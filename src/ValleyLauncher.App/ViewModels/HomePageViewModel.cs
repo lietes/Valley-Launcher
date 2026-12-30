@@ -89,11 +89,22 @@ public sealed class HomePageViewModel : PageViewModel
         private set => Set(ref _modsText, value);
     }
 
+    private string _displayStatusText = string.Empty;
+
     public string StatusText
     {
         get => _statusText;
-        private set => Set(ref _statusText, value);
+        private set
+        {
+            if (Set(ref _statusText, value) && !string.IsNullOrEmpty(value))
+            {
+                _displayStatusText = value;
+                Raise(nameof(DisplayStatusText));
+            }
+        }
     }
+
+    public string DisplayStatusText => _displayStatusText;
 
     public bool StatusIsError
     {
@@ -130,7 +141,7 @@ public sealed class HomePageViewModel : PageViewModel
         var mods = _scanSnapshot();
         ModsText = mods.Mods.Count == 0
             ? "还没有扫描到模组"
-            : $"{mods.Count} 个模组 · {mods.EnabledCount} 启用 · {mods.IssueCount} 需要处理";
+            : $"{mods.Count} 个模组 · {mods.EnabledCount} 启用 · {mods.IssueCount} 异常";
 
         HasIssues = mods.IssueCount > 0;
         Raise(nameof(TotalCount));

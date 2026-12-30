@@ -5,5 +5,7 @@ namespace ValleyLauncher.App.Theme;
 /// </summary>
 public interface IThemeApplier
 {
+    bool IsDark { get; }
+
     void Apply();
 }

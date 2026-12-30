@@ -94,14 +94,5 @@ public static class InstallFlow
     }
 
     private static void Show(Window? owner, string message)
-    {
-        if (owner is not null)
-        {
-            MessageBox.Show(owner, message, "Valley Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        else
-        {
-            MessageBox.Show(message, "Valley Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
+        => ConfirmDialog.ShowNotice(owner, "安装提示", message);
 }

@@ -6,17 +6,18 @@ namespace ValleyLauncher.App.ViewModels;
 /// <summary>下载队列里的一行；进度来自队列的 JobChanged 事件。</summary>
 public sealed class DownloadRowViewModel : ObservableObject
 {
-    private readonly TasksPageViewModel _owner;
     private DateTime _lastSampleUtc = DateTime.UtcNow;
     private long _lastBytes;
     private double _speedBytesPerSecond;
 
     public DownloadRowViewModel(TasksPageViewModel owner, DownloadJob job)
     {
-        _owner = owner;
+        Actions = owner;
         Job = job;
         _lastBytes = job.BytesReceived;
     }
+
+    public TasksPageViewModel Actions { get; }
 
     public DownloadJob Job { get; private set; }
 
@@ -26,11 +27,21 @@ public sealed class DownloadRowViewModel : ObservableObject
 
     public string FileName => Job.FileName;
 
-    public string ModFileText => string.IsNullOrWhiteSpace(Job.FileName)
-        ? Job.ModName
-        : $"{Job.ModName} · {Job.FileName}";
+    public string ModFileText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ModName)) return FileName;
+            if (string.IsNullOrWhiteSpace(FileName) ||
+                string.Equals(ModName, FileName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(ModName, Path.GetFileNameWithoutExtension(FileName), StringComparison.OrdinalIgnoreCase))
+                return ModName;
+            return $"{ModName} · {FileName}";
+        }
+    }
 
-    public string VersionText => string.IsNullOrWhiteSpace(Job.FileVersion) ? string.Empty : "v" + Job.FileVersion;
+    public string VersionText => string.IsNullOrWhiteSpace(Job.FileVersion) ? string.Empty
+        : Job.FileVersion.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? Job.FileVersion : "v" + Job.FileVersion;
 
     public bool HasVersion => VersionText.Length > 0;
 
@@ -107,7 +118,7 @@ public sealed class DownloadRowViewModel : ObservableObject
 
     public string FilePathText => Job.FilePath ?? string.Empty;
 
-    private bool _ownerHasQueue => _owner is not null;
+    private bool _ownerHasQueue => Actions is not null;
 
     public void Update(DownloadJob job)
     {

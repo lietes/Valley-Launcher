@@ -31,6 +31,16 @@ public partial class MainWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = viewModel;
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject target &&
+                FindSettingsItem(target) is { } settings)
+                settings.RegisterSettingsClick();
+        };
+        viewModel.ModsPage.AcceptInstallNotice = viewModel.DiscoverPage.AcceptInstallNotice =
+            () => viewModel.AcceptFirstInstall(() => ConfirmDialog.ShowConfirm(this,
+                "首次安装模组", "支持解压后可直接放入 Mods 文件夹的模组。",
+                "需要覆盖原文件的汉化包或补丁，请按作者说明手动安装。", "继续", "取消"));
         // 先提交导航动画和新页面，再读取游戏状态、下载记录等信息。
         Loaded += (_, _) => viewModel.ScheduleRefresh = action =>
             Dispatcher.InvokeAsync(action, DispatcherPriority.ContextIdle);
@@ -38,56 +48,119 @@ public partial class MainWindow : Window
         {
             if (!viewModel.ModsPage.IsImportBusy) return;
             e.Cancel = true;
-            MessageBox.Show(this, "正在处理模组安装，请在完成后关闭启动器。", "Valley Launcher",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            ConfirmDialog.ShowNotice(this, "正在安装模组", "正在处理模组安装，请在完成后关闭启动器。");
         };
         Closed += (_, _) =>
         {
             viewModel.ScheduleRefresh = null;
             viewModel.DownloadTray.Dispose();
         };
-        viewModel.AskSaveChanges = name => MessageBox.Show(this,
-            $"要把当前开关保存到「{name}」吗？\n选择“否”将按目标方案切换，原方案保持不变。",
-            "有未保存的开关", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
-            MessageBoxResult.Cancel) switch
+        viewModel.AskSaveChanges = name => ConfirmDialog.ShowThreeWay(
+            this,
+            "有未保存的开关",
+            $"要把当前改动保存到「{name}」吗？",
+            "若不保存，将直接切换到目标方案，原方案保持不变。",
+            primaryText: "保存并切换",
+            secondaryText: "不保存",
+            cancelText: "取消") switch
             {
-                MessageBoxResult.Yes => true,
-                MessageBoxResult.No => false,
+                ConfirmDialogResult.Primary => true,
+                ConfirmDialogResult.Secondary => false,
                 _ => null
             };
-        viewModel.ConfirmDeletion = (name, target) => MessageBox.Show(this,
-            $"删除「{name}」并应用「{target}」的开关？\n只删除方案记录，模组文件会保留。" +
+        viewModel.ConfirmDeletion = (name, target) => ConfirmDialog.ShowConfirm(
+            this,
+            "删除方案",
+            $"确定删除「{name}」并切换到「{target}」吗？",
+            "只删除方案记录，模组文件会保留。" +
             (viewModel.HasProfileChanges ? "\n当前未保存的开关将被替换。" : ""),
-            "删除方案", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
-        viewModel.ConfirmInactiveDeletion = name => MessageBox.Show(this,
-            $"删除方案「{name}」？\n只删除方案记录，模组文件会保留。",
-            "删除方案", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
-        viewModel.ConfirmRemoveAllMissing = (name, count) => MessageBox.Show(this,
-            $"从方案「{name}」中移除全部 {count} 条未找到的模组记录？\n后续重新安装这些模组后需手动启用。",
-            "移除未找到记录", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            confirmText: "删除方案",
+            isDanger: true);
+        viewModel.ConfirmInactiveDeletion = name => ConfirmDialog.ShowConfirm(
+            this,
+            "删除方案",
+            $"确定删除方案「{name}」吗？",
+            "只删除方案记录，模组文件会保留。",
+            confirmText: "删除方案",
+            isDanger: true);
+        viewModel.ConfirmRemoveAllMissing = (name, count) => ConfirmDialog.ShowConfirm(
+            this,
+            "移除缺失模组记录",
+            $"从方案「{name}」中移除全部 {count} 条缺失模组记录？",
+            "后续重新安装这些模组后需手动启用。",
+            confirmText: "全部移除");
         viewModel.ModsPage.ConfirmPermanentDelete = mods =>
         {
+            const string dangerNote = "文件夹将直接删除（不进入回收站）且无法撤销；当前方案中的对应记录也会同步移除。";
             if (mods.Count == 1)
             {
                 var mod = mods[0];
-                return MessageBox.Show(this,
-                    $"确定要永久删除模组「{mod.DisplayName}」吗？\n\n目录：{mod.RelativePath}\n\n此操作将直接删除整个文件夹（不进入回收站）且无法撤销；当前方案中的启用记录也会同步移除。",
-                    "永久删除模组", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+                return ConfirmDialog.ShowConfirm(
+                    this,
+                    "永久删除模组",
+                    $"确定要永久删除「{mod.DisplayName}」吗？",
+                    dangerNote,
+                    confirmText: "永久删除",
+                    isDanger: true,
+                    highlightNoteAsDanger: true,
+                    detailText: $"目录：{mod.RelativePath}");
             }
 
             var preview = string.Join("\n", mods.Take(6).Select(m => $"· {m.DisplayName}（{m.RelativePath}）"));
             if (mods.Count > 6) preview += $"\n…等共 {mods.Count} 个模组";
-            return MessageBox.Show(this,
-                $"确定要永久删除选中的 {mods.Count} 个模组吗？\n\n{preview}\n\n此操作将直接删除这些文件夹（不进入回收站）且无法撤销；当前方案中的对应记录也会同步移除。",
-                "永久删除模组", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            return ConfirmDialog.ShowConfirm(
+                this,
+                "永久删除模组",
+                $"确定要永久删除选中的 {mods.Count} 个模组吗？",
+                dangerNote,
+                confirmText: "永久删除",
+                isDanger: true,
+                highlightNoteAsDanger: true,
+                detailText: preview);
         };
-        viewModel.ReportProfileError = message => MessageBox.Show(this, message, "模组方案",
-            MessageBoxButton.OK, MessageBoxImage.Warning);
+        viewModel.ModsPage.PromptRenameFolder = (currentName, validate) =>
+        {
+            var prompt = new TextPromptWindow(
+                "重命名文件夹",
+                currentName,
+                validate,
+                fieldLabel: "文件夹名称",
+                confirmText: "重命名");
+            return prompt.Ask() ? prompt.Value : null;
+        };
+        viewModel.ModsPage.ConfirmDeleteFolder = (folderName, relativePath, mods) =>
+        {
+            if (mods.Count == 0)
+            {
+                return ConfirmDialog.ShowConfirm(
+                    this,
+                    "删除文件夹",
+                    $"确定要删除文件夹「{folderName}」吗？",
+                    "文件夹和其中的所有文件将永久删除，不进入回收站。",
+                    confirmText: "删除文件夹",
+                    isDanger: true,
+                    highlightNoteAsDanger: true,
+                    detailText: $"目录：{relativePath}");
+            }
+
+            var preview = string.Join("\n", mods.Take(6).Select(m => $"· {m.DisplayName}"));
+            if (mods.Count > 6) preview += $"\n…等共 {mods.Count} 个模组";
+            return ConfirmDialog.ShowConfirm(
+                this,
+                "删除文件夹",
+                $"确定要删除文件夹「{folderName}」（含 {mods.Count} 个模组）吗？",
+                "整个文件夹及内部全部模组与配置将直接删除（不进入回收站）且无法撤销；当前方案中的对应记录也会同步移除。",
+                confirmText: "永久删除",
+                isDanger: true,
+                highlightNoteAsDanger: true,
+                detailText: $"目录：{relativePath}\n{preview}");
+        };
+        viewModel.ReportProfileError = message => ConfirmDialog.ShowNotice(this, "模组方案", message);
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.S &&
                 System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control &&
-                viewModel.CurrentPage == viewModel.ModsPage)
+                viewModel.IsOnModsPage)
             {
                 if (!e.IsRepeat && viewModel.HasProfileChanges) viewModel.CaptureProfileCommand.Execute(null);
                 e.Handled = true;
@@ -99,12 +172,12 @@ public partial class MainWindow : Window
                     viewModel.DownloadTray.ClosePopoverCommand.Execute(null);
                     e.Handled = true;
                 }
-                else if (viewModel.CurrentPage == viewModel.ModsPage && viewModel.ModsPage.HasActiveModInfo)
+                else if (viewModel.IsOnModsPage && viewModel.ModsPage.HasActiveModInfo)
                 {
                     viewModel.ModsPage.CloseModInfo();
                     e.Handled = true;
                 }
-                else if (viewModel.CurrentPage == viewModel.ModsPage && viewModel.ModsPage.IsMissingModsVisible)
+                else if (viewModel.IsOnModsPage && viewModel.ModsPage.IsMissingModsVisible)
                 {
                     viewModel.ModsPage.CloseMissingMods();
                     e.Handled = true;
@@ -118,6 +191,40 @@ public partial class MainWindow : Window
             UpdateMaximizedPadding();
         };
         StateChanged += (_, _) => UpdateMaximizedPadding();
+    }
+
+    private static SettingsPageViewModel? FindSettingsItem(DependencyObject? source)
+    {
+        while (source is System.Windows.Media.Visual)
+        {
+            if (source is System.Windows.Controls.ListBoxItem item)
+                return item.DataContext as SettingsPageViewModel;
+            source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        }
+        return null;
+    }
+
+    internal void ShowWelcome()
+    {
+        var page = _viewModel.SettingsPage;
+        var found = page.Game.IsValid;
+        var ready = found && page.Game.HasSmapi;
+        var dialog = new ConfirmDialog("欢迎使用 ValleyKit",
+            ready ? "已找到星露谷和 SMAPI，可以开始管理模组了。" :
+            found ? "已找到星露谷。使用模组前，请先在设置中安装 SMAPI。" :
+                    "先选择星露谷的安装目录，启动器会自动识别 Mods 和 SMAPI。",
+            found ? page.GamePath : "选择包含 Stardew Valley.exe 的文件夹。",
+            primaryText: ready ? "管理模组" : found ? "前往设置" : "选择目录",
+            secondaryText: ready ? "更改目录" : null, cancelText: "稍后");
+        var choice = dialog.ShowModal(this);
+        if (choice == ConfirmDialogResult.Primary && ready)
+            _viewModel.ShowMods();
+        else if (choice != ConfirmDialogResult.Cancel)
+        {
+            _viewModel.CurrentPage = page;
+            if (!found || choice == ConfirmDialogResult.Secondary) page.BrowseGameCommand.Execute(null);
+        }
+        _viewModel.FinishWelcome();
     }
 
     // Windows 11 的圆角偏好：DWMWA_WINDOW_CORNER_PREFERENCE = 33，DWMWCP_ROUND = 2

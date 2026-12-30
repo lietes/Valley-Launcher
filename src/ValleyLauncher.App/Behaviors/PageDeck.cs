@@ -41,7 +41,7 @@ public sealed class PageDeck : Grid
         StopPrewarm();
         _prewarmQueue.Clear();
         // 按首次建树开销从重到轻排队：「我的模组」最重，最先预热。
-        EnqueueIfCold(vm.ModsPage);
+        EnqueueIfCold(vm.ManagementPage);
         EnqueueIfCold(vm.DiscoverPage);
         EnqueueIfCold(vm.TasksPage);
         EnqueueIfCold(vm.SettingsPage);
@@ -147,7 +147,7 @@ public sealed class PageDeck : Grid
     {
         HomePageViewModel => 0,
         DiscoverPageViewModel => 1,
-        ModsPageViewModel => 2,
+        ManagementPageViewModel => 2,
         TasksPageViewModel => 3,
         SettingsPageViewModel => 4,
         _ => 0

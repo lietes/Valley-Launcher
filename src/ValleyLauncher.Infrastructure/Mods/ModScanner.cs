@@ -22,11 +22,12 @@ public sealed class ModScanner : IModScanner
 
         var root = Path.GetFullPath(modsPath);
         var found = new List<ScannedMod>();
+        var folders = new List<ScannedFolder>();
         var visited = 0;
 
-        Walk(root, root, disabledByParent: false, found, ref visited, progress);
+        Walk(root, root, disabledByParent: false, found, folders, ref visited, progress);
 
-        return Diagnose(root, found, smapiVersion);
+        return Diagnose(root, found, folders, smapiVersion);
     }
 
     public ModScanResult RefreshSwitches(ModScanResult previous, IReadOnlyCollection<ScannedMod> renamed, bool enabled)
@@ -58,10 +59,11 @@ public sealed class ModScanner : IModScanner
                 return Scan(root, smapiVersion: previous.SmapiVersion);
             found.Add(updated);
         }
-        return Diagnose(root, found, previous.SmapiVersion);
+        return Diagnose(root, found, previous.Folders, previous.SmapiVersion);
     }
 
-    private static ModScanResult Diagnose(string root, List<ScannedMod> found, string? smapiVersion)
+    private static ModScanResult Diagnose(string root, List<ScannedMod> found,
+        IReadOnlyList<ScannedFolder> folders, string? smapiVersion)
     {
         // ── 交叉检查：重复 UniqueID、缺前置、前置版本过低 ─────────────────
         var byId = new Dictionary<string, List<ScannedMod>>(StringComparer.OrdinalIgnoreCase);
@@ -93,7 +95,10 @@ public sealed class ModScanner : IModScanner
             {
                 if (mod.EntryIssue is { } entry) issues.Add(entry);
                 if (ModCompatibility.CheckApi(mod.Manifest, smapiVersion) is { } api) issues.Add(api);
-                CollectDependencyIssues(mod, byId, issues);
+                if (!mod.IsDisabled)
+                {
+                    CollectDependencyIssues(mod, byId, issues);
+                }
 
                 if (!mod.IsDisabled && byId.TryGetValue(mod.UniqueId, out var sameId) && sameId.Count(m => !m.IsDisabled) > 1)
                 {
@@ -119,6 +124,7 @@ public sealed class ModScanner : IModScanner
         {
             SmapiVersion = smapiVersion,
             ModsPath = root,
+            Folders = folders,
             Mods = ordered
         };
     }
@@ -128,6 +134,7 @@ public sealed class ModScanner : IModScanner
         string root,
         bool disabledByParent,
         List<ScannedMod> found,
+        List<ScannedFolder> folders,
         ref int visited,
         IProgress<int>? progress)
     {
@@ -137,8 +144,8 @@ public sealed class ModScanner : IModScanner
             progress?.Report(visited);
         }
 
-        if (!string.Equals(Path.TrimEndingDirectorySeparator(dir), Path.TrimEndingDirectorySeparator(root), StringComparison.OrdinalIgnoreCase)
-            && TryReadMod(dir, root, disabledByParent, out var mod))
+        var isRoot = dir == root;
+        if (!isRoot && TryReadMod(dir, root, disabledByParent, out var mod))
         {
             found.Add(mod!);
             return; // 模组目录里的子目录是它自己的资源，不再当模组扫描
@@ -148,6 +155,12 @@ public sealed class ModScanner : IModScanner
         try
         {
             children = Directory.GetDirectories(dir);
+            if (!isRoot)
+            {
+                // 仅在没有子目录时探测第一个条目，区分空目录和只放了文件的目录。
+                var empty = children.Length == 0 && !Directory.EnumerateFileSystemEntries(dir).Any();
+                folders.Add(new ScannedFolder(Path.GetRelativePath(root, dir), empty));
+            }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -157,8 +170,9 @@ public sealed class ModScanner : IModScanner
         foreach (var child in children)
         {
             var name = Path.GetFileName(child);
+            if (name.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase)) continue;
             var childDisabled = disabledByParent || name.StartsWith('.');
-            Walk(child, root, childDisabled, found, ref visited, progress);
+            Walk(child, root, childDisabled, found, folders, ref visited, progress);
         }
     }
 
